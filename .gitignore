@@ -47,3 +47,13 @@ examples/llm_agent/transcripts/*.mock.jsonl
 
 # local editor and agent settings
 .claude/
+
+# film build outputs (scripts and data stay tracked)
+video/**/node_modules/
+video/film/out/
+video/captures/
+video/narration/
+video/audio/*.wav
+video/audio/sfx/
+video/*.mp4
+video/refs/
