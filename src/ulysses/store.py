@@ -114,6 +114,26 @@ CREATE TABLE IF NOT EXISTS refusals (
     contract_hash TEXT,
     at REAL NOT NULL
 );
+-- The agent-autonomy flag as the service read it from Flagsmith: one row each time the level (or whether
+-- it could be read) changed for an owner, so the cards and a replay show when the owner flipped it.
+CREATE TABLE IF NOT EXISTS autonomy_reads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    environment TEXT NOT NULL,
+    owner TEXT,
+    level TEXT NOT NULL,
+    source TEXT NOT NULL,
+    value TEXT,
+    detail TEXT,
+    at REAL NOT NULL
+);
+-- An owner's signed refusal to sign a draft, with the reason (the cards show it; a replay re-verifies it).
+CREATE TABLE IF NOT EXISTS declines (
+    contract_hash TEXT PRIMARY KEY,
+    signer TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS deviations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     environment TEXT,
@@ -189,6 +209,9 @@ MIGRATIONS = [
     # NULL: the action waits for (or ran after) the owner's signed tap. 'autonomy': the contract's signed
     # autonomy clause authorised it in advance, so it runs without a tap.
     ("proposals", "authorised_by", "ALTER TABLE proposals ADD COLUMN authorised_by TEXT"),
+    # A refusal made before any contract exists (a draft the service would not store) names its experiment.
+    ("refusals", "environment", "ALTER TABLE refusals ADD COLUMN environment TEXT"),
+    ("refusals", "experiment_id", "ALTER TABLE refusals ADD COLUMN experiment_id INTEGER"),
 ]
 
 
@@ -513,9 +536,39 @@ class Store:
             r["detail"] = json.loads(r["detail"]) if r["detail"] else None
         return rows
 
-    def log_refusal(self, what: str, reason: str, contract_hash: str | None, now: float) -> None:
-        self._exec("INSERT INTO refusals(what, reason, contract_hash, at) VALUES (?,?,?,?)",
-                   (what, reason, contract_hash, now))
+    def log_refusal(self, what: str, reason: str, contract_hash: str | None, now: float, *,
+                    environment: str | None = None, experiment_id: int | None = None) -> None:
+        if contract_hash and environment is None:
+            row = self.contract_row(contract_hash)
+            if row:
+                environment, experiment_id = row["environment"], row["experiment_id"]
+        self._exec("INSERT INTO refusals(what, reason, contract_hash, at, environment, experiment_id) "
+                   "VALUES (?,?,?,?,?,?)", (what, reason, contract_hash, now, environment, experiment_id))
+
+    def add_decline(self, h: str, signer: str, reason: str, signature: str, now: float) -> bool:
+        cur = self._exec("INSERT OR IGNORE INTO declines(contract_hash, signer, reason, signature, at) "
+                         "VALUES (?,?,?,?,?)", (h, signer, reason, signature, now))
+        return cur.rowcount == 1
+
+    def decline(self, h: str) -> dict | None:
+        return self._one("SELECT * FROM declines WHERE contract_hash=?", (h,))
+
+    def add_autonomy_read(self, *, environment: str, owner: str | None, level: str, source: str,
+                          value: str | None, detail: str, now: float) -> bool:
+        """Record a read only when it differs from the last one for this owner. True if it was recorded."""
+        last = self._one("SELECT level, source FROM autonomy_reads WHERE environment=? AND owner IS ? "
+                         "ORDER BY id DESC LIMIT 1", (environment, owner))
+        if last and last["level"] == level and last["source"] == source:
+            return False
+        self._exec("INSERT INTO autonomy_reads(environment, owner, level, source, value, detail, at) "
+                   "VALUES (?,?,?,?,?,?,?)", (environment, owner, level, source, value, detail, now))
+        return True
+
+    def autonomy_reads(self, environment: str | None = None, owner: str | None = None) -> list[dict]:
+        if environment is None:
+            return self._all("SELECT * FROM autonomy_reads ORDER BY id")
+        return self._all("SELECT * FROM autonomy_reads WHERE environment=? AND owner IS ? ORDER BY id",
+                         (environment, owner))
 
     def refusals(self) -> list[dict]:
         return self._all("SELECT * FROM refusals ORDER BY id")

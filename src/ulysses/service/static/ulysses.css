@@ -622,6 +622,10 @@ section:has(input[data-toggle-refresh]:checked) tr.refresh-row { display: table-
 .v-word[data-outcome="win"] { color: var(--win); } .v-word[data-outcome="loss"] { color: var(--loss); }
 .v-word[data-outcome="guardrail_breach"] { color: var(--amber); }
 .v-detail, .v-note { font-size: 14px; line-height: 20px; color: var(--graphite); }
+.v-autonomy { font-size: 14px; line-height: 20px; margin-top: 6px; }
+.v-autonomy[data-level="off"] b.mono { color: var(--loss); }
+.v-autonomy[data-level="ask"] b.mono { color: var(--amber); }
+.v-autonomy[data-kind], li.v-autonomy .v-title { color: var(--ink); }
 .v-when { font: 400 12px/22px var(--f-mono); color: var(--graphite); white-space: nowrap; text-align: right; }
 .v-tag { display: inline-block; font: 600 11px/14px var(--f-ui); letter-spacing: .08em; text-transform: uppercase; border: 1px solid currentColor;
   border-radius: 2px; padding: 1px 5px; margin-right: 8px; vertical-align: 2px; }

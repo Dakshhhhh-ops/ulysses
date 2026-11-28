@@ -90,6 +90,8 @@ def build(db_path: str | Path | None = None) -> tuple[Ulysses, dict]:
     settings = Settings(public_url=public_url, slack_webhook=slack, health_webhook_url=health_url,
                         # Kept well under the 300 s client timeout so a slow look does not invite a retry.
                         refresh_wait_seconds=float(os.environ.get("ULYSSES_REFRESH_WAIT", "150")),
+                        # Set by `ulysses lab setup` once it has created the flag in Flagsmith.
+                        autonomy_flag=os.environ.get("ULYSSES_AUTONOMY_FLAG") or None,
                         **link_settings())
     store = Store(db_path or os.environ.get("ULYSSES_DB", ".run/ulysses.db"))
     webhook_secret = os.environ.get("ULYSSES_WEBHOOK_SECRET") or None

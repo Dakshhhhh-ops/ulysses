@@ -103,6 +103,30 @@ every action waits for the tap; existing contracts keep their hashes. Tests in `
 | A store edit marks a proposal autonomous for an action the signed clause does not list (or for an amendment's action) | `execute` re-checks the proposal against the signed clause at the moment of execution and refuses | `test_store_edit_marking_a_ship_autonomous_is_refused` |
 | An exporter marks an executed outcome `signed_autonomy` to skip the tap check | `ulysses verify` checks it against the contract's `[autonomy]` clause and fails it unless it is a look-fired action the clause lists | `test_verify_fails_an_autonomous_execution_the_clause_does_not_list` (`tests/test_autonomy.py`) |
 
+### The autonomy flag in Flagsmith
+
+`ulysses_agent_autonomy` (per owner: `off`, `ask`, `signed`) is read by the contract service on every agent
+tool call. The effective level is the stricter of the flag and the signed contract (`ulysses.autonomy`).
+Tests in `tests/test_autonomy_flag.py`.
+
+| Attack | Defence | Test |
+|---|---|---|
+| The flag is set to `signed` (or to a made-up value) to give the agent more than the owner signed | The flag only takes autonomy away: `signed` without the clause still waits for the tap, shipping always does, and an unknown value reads as `ask` | `test_signed_flag_without_the_clause_still_waits_for_the_tap`, `test_shipping_always_waits_for_the_tap_whatever_the_flag_says`, `test_levels_read_from_the_flag_and_the_fail_safe` |
+| Flagsmith does not answer, or the flag is deleted, so the read falls open | An unreadable or missing flag is `ask`, never more, and the card says so | `test_a_read_that_fails_is_ask_never_more`, `test_rest_read_failure_becomes_ask` |
+| The grounded agent keeps acting through another tool | Every agent tool route asks the gate first; nothing reaches Flagsmith while it is `off` | `test_off_grounds_every_agent_tool_call_over_http` |
+| Grounding the agent also blocks the owner | The gate is on the agent surface only; the owner's signed tap still runs a pending action | `test_the_owner_tap_is_never_grounded` |
+| The agent reads the flag value and waits for it to change | It cannot change it: only someone with Flagsmith access to the flag can. The read uses the environment's client key, never the admin key, and reveals nothing the agent can act on | `test_rest_reads_the_flag_by_flag_evaluation_without_the_admin_key` |
+
+Trust: whoever can edit the flag in Flagsmith can ground the agent or let it use what the owner signed, never
+more. A stale read lasts at most the cache window (three seconds).
+
+### The owner's decline
+
+A careful owner reads a draft before signing it. Declining is a signed record too (`/human/decline`, the
+owner's key over the draft's hash and the reason), so a looser contract the agent drafted and the owner refused
+shows on the experiment's card with the owner's own reason, and a replay re-verifies that signature. A declined
+draft is still only a draft: it cannot start (`test_the_owner_declines_a_draft_with_a_signed_reason`).
+
 ### Asking the owner (`ULYSSES_NOTIFY_URL`)
 
 The service can post a message when an action waits for the owner's tap, and an FYI after an autonomous

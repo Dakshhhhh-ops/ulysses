@@ -50,6 +50,11 @@ def contract_message(contract_hash: str, role: str) -> bytes:
     return message(PURPOSE_SIGN, contract_hash, role)
 
 
+def decline_message(contract_hash: str, reason: str) -> bytes:
+    """What the owner signs to decline a drafted contract, with the reason in one line."""
+    return message("decline", contract_hash, " ".join(str(reason).split()))
+
+
 def confirm_message(contract_hash: str, look_id: str, action: str, evidence: str | None = None) -> bytes:
     """What the owner signs to confirm one pre-signed action.
 

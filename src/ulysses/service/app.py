@@ -203,6 +203,13 @@ class SignBody(BaseModel):
     signature: str
 
 
+class DeclineBody(BaseModel):
+    hash: str
+    signer: str
+    reason: str
+    signature: str
+
+
 class ConfirmBody(BaseModel):
     proposal_id: str
     signer: str
@@ -218,6 +225,15 @@ class RotateBody(BaseModel):
     signer: str
     public_key: str
     signature: str
+
+
+def _submit_target(body: "SubmitBody") -> dict:
+    """The experiment a hand-submitted contract names, for the autonomy gate (empty if it cannot be read)."""
+    try:
+        c = ct.from_toml(body.toml) if body.toml else ct.from_canonical(body.contract or {})
+        return {"environment": c.experiment.environment, "experiment_id": c.experiment.experiment}
+    except Exception:  # noqa: BLE001 - submit() itself reports why the contract does not read
+        return {}
 
 
 SESSION_COOKIE = "ulysses_session"
@@ -309,12 +325,17 @@ def create_app(
     def healthz():
         return {"ok": True}
 
+    # Every agent tool call first asks the Flagsmith autonomy flag whether the owner has grounded the agent
+    # (core.Ulysses.agent_gate); reads of a contract's own status are not tool calls and are not gated.
+
     @app.post("/api/contracts/draft", dependencies=[Depends(agent)])
     def draft(body: DraftBody):
+        svc.agent_gate("draft", environment=body.environment, experiment_id=body.experiment_id, owner=body.owner)
         return svc.draft_for_experiment(**body.model_dump())
 
     @app.post("/api/contracts", dependencies=[Depends(agent)])
     def submit(body: SubmitBody):
+        svc.agent_gate("draft", owner=None, **_submit_target(body))
         if body.toml:
             return svc.submit(body.toml)
         if body.contract:
@@ -335,18 +356,22 @@ def create_app(
 
     @app.post("/api/contracts/{h}/start", dependencies=[Depends(agent)])
     def start(h: str):
+        svc.agent_gate("start", contract_hash=h)
         return svc.start_under_contract(h)
 
     @app.post("/api/contracts/{h}/look", dependencies=[Depends(agent)])
     def look(h: str):
+        svc.agent_gate("look", contract_hash=h)
         return svc.look(h)
 
     @app.post("/api/contracts/{h}/amend", dependencies=[Depends(agent)])
     def amend(h: str, body: AmendBody):
+        svc.agent_gate("amend", contract_hash=h)
         return svc.amend(h, body.changes, body.reason, body.action_now)
 
     @app.post("/api/contracts/{h}/execute", dependencies=[Depends(agent)])
     def execute_contract(h: str, body: ExecuteBody):
+        svc.agent_gate("execute", contract_hash=h)
         if not body.action:
             raise Invalid("say which action you are asking for")
         return svc.execute_for_contract(h, body.action)
@@ -357,6 +382,8 @@ def create_app(
 
     @app.post("/api/proposals/{pid}/execute", dependencies=[Depends(agent)])
     def execute(pid: str, body: ExecuteBody | None = None):
+        p = svc.store.proposal(pid)
+        svc.agent_gate("execute", contract_hash=p["contract_hash"] if p else None)
         return svc.execute(pid, requested_action=body.action if body else None)
 
     @app.get("/api/looks/{look_id}", dependencies=[Depends(agent)])
@@ -370,6 +397,7 @@ def create_app(
     @app.get("/api/flagsmith/experiments/{environment}/{experiment_id}", dependencies=[Depends(agent)])
     def flagsmith_read(environment: str, experiment_id: int):
         """Read-only proxy: Flagsmith's experiment, results and exposure rate. GET only, no key returned."""
+        svc.agent_gate("read", environment=environment, experiment_id=experiment_id)
         return svc.read_experiment(environment, experiment_id)
 
     @app.get("/api/horizon", dependencies=[Depends(agent)])
@@ -495,6 +523,11 @@ def create_app(
     @app.post("/human/sign")
     def human_sign(body: SignBody):
         return svc.sign(body.hash, body.role, body.signer, body.signature)
+
+    @app.post("/human/decline")
+    def human_decline(body: DeclineBody):
+        """The owner refuses to sign a draft; the signed reason goes on the experiment's cards."""
+        return svc.decline(body.hash, body.signer, body.reason, body.signature)
 
     def _card_data(ident: str) -> dict:
         if ident.startswith("P-"):

@@ -183,6 +183,20 @@ uv run ulysses verify --bundle data/verify-autonomy-aa.json     # the autonomous
 uv run ulysses verify --bundle data/verify-autonomy-cta.json    # the tapped ship
 ```
 
+### The agent's autonomy in a Flagsmith flag
+
+The signed clause says what the owner agreed to in advance. The owner can take that back at any moment, from Flagsmith, without touching the contract: the flag `ulysses_agent_autonomy` holds the agent's autonomy level, segmented per owner (a segment on the trait `ulysses_owner`, one override per owner, the environment's value for everyone else). `ulysses lab setup` creates it in the demo environment, with the environment's value `ask` and `maya` at `signed` (`--autonomy-owner maya=signed` to choose, `--no-autonomy-flag` to skip), and writes `ULYSSES_AUTONOMY_FLAG=ulysses_agent_autonomy` to the env file so the service reads it. It works on Flagsmith Cloud (v2 feature versioning, through the versions API) and on self-hosted Flagsmith (v1 feature states).
+
+| Value | What the agent may do |
+|---|---|
+| `off` (or the flag disabled) | Nothing. Grounded: every agent tool call (`sign_contract`, `start_under_contract`, `look`, `execute`, `request_amendment`, `read_experiment`) is refused with 403, "grounded: ulysses_agent_autonomy is off for maya in Flagsmith", logged and shown on the card. |
+| `ask` | Read, look and propose, but every action waits for the owner's signed tap, even a `keep_control` the signed clause would let run on its own. |
+| `signed` | The contract's signed `[autonomy]` clause applies as signed. |
+
+The agent gets the stricter of the flag and the signed contract. The flag can only take autonomy away: `signed` on a contract without the clause still waits for the tap, and shipping always waits for the tap whatever the flag says. The service reads the flag on every agent call, server-side, by evaluating it for the contract owner's identity through Flagsmith's own flag evaluation (`POST /api/v1/identities/` with the environment's client key, transient, so Flagsmith stores no identity), cached for at most three seconds. If the flag cannot be read (Flagsmith does not answer, the flag is missing, or it holds another value), the service treats it as `ask` and says so on the card. The owner's tap is never grounded: `off` stops the agent, not the owner. Every change the service sees is recorded, shown on the voyage ("Flagsmith: ulysses_agent_autonomy for maya changed from signed to off") and carried by a replay trace. The card and the overview show the level read from Flagsmith now, next to what the contract signed.
+
+To change it, use the flag in the Flagsmith dashboard, or `uv run ulysses lab autonomy off --owner maya` (and `signed` to set it back). `scripts/owner_autonomy_flip.py` plays the owner doing that mid-run for a recording: after the agent's first refused requests it sets `off`, waits until Flagsmith serves it and the agent's next call is refused as grounded, then sets `signed` again. `scripts/judge_demo.py --flip-autonomy` runs it. Tests: `tests/test_autonomy_flag.py`.
+
 ### Asking the owner
 
 A card that waits for a tap is no use if nobody opens it. Set `ULYSSES_NOTIFY_URL` in `.env` and the service sends one message when an action waits for the owner's tap (a win's `ship_treatment`, any action the `[autonomy]` clause does not list, an amendment's immediate action), and one FYI after the agent ran a `keep_control` on its own under the signed clause. The message says, in plain words, which experiment and flag it is, what the contract decided and why, Flagsmith's reading at that look, what is waiting, and the card's absolute URL (from `ULYSSES_PUBLIC_URL`).
