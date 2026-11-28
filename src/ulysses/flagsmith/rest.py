@@ -59,6 +59,10 @@ class RestFlagsmith:
             timeout=timeout,
             transport=transport,
         )
+        # Flag evaluation (the agent-autonomy flag) goes to the SDK endpoint with the environment's client key
+        # only; the admin key is not sent there.
+        self._sdk = httpx.Client(base_url=self.base_url, timeout=min(timeout, 15.0), transport=transport,
+                                 headers={"Accept": "application/json"})
 
     # ---- plumbing ---------------------------------------------------------
 
@@ -130,6 +134,18 @@ class RestFlagsmith:
 
     def health_events(self, project: int) -> list[fh.HealthEvent]:
         return fh.parse_events(self._request("GET", f"/projects/{int(project)}/feature-health/events/"))
+
+    # ---- the agent-autonomy flag ---------------------------------------------
+
+    def agent_autonomy(self, environment: str, owner: str | None, flag: str) -> tuple[bool, Any] | None:
+        """(enabled, value) of ``flag`` evaluated for the owner's identity (trait ``ulysses_owner``), or None
+        when the environment has no such flag. Transient: Flagsmith stores no identity for the read."""
+        from ..autonomy import read_served
+
+        try:
+            return read_served(self._sdk, environment, owner, flag)
+        except (httpx.HTTPError, ValueError) as exc:
+            raise FlagsmithError(f"cannot read flag {flag} from Flagsmith: {type(exc).__name__}") from exc
 
     # ---- writes (only the contract service calls these) --------------------
 

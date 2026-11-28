@@ -26,6 +26,7 @@
   <div class="voyage-sum">
     <p><b class="mono">{{ v.sirens | length }}</b> siren{{ 's' if v.sirens|length != 1 }}{% if v.sirens %} (look{{ 's' if v.sirens|length != 1 }} {{ v.sirens | join(', ') }}){% endif %} · <b class="mono">{{ v.refusals }}</b> request{{ 's' if v.refusals != 1 }} refused{% if v.tempted %}, <b class="mono">{{ v.tempted }}</b> of them right after a siren{% endif %}</p>
     <p class="cf"><span class="cf-tag">Counterfactual, not something that happened</span> {{ v.counterfactual }} {{ v.contract_line }}</p>
+    {%- if v.autonomy %}<p class="v-autonomy" data-level="{{ v.autonomy.effective }}"><b>Agent autonomy, read from Flagsmith now:</b> {{ v.autonomy.flag_text }}. The signed contract allows {{ v.autonomy.contract }}; the agent gets the stricter: <b class="mono">{{ v.autonomy.effective }}</b>{% if v.autonomy.effective == "off" %} (grounded: every agent call is refused){% elif v.autonomy.effective == "ask" %} (every action waits for the owner's tap){% else %} (keep control may run without a tap; shipping always waits for it){% endif %}.</p>{% endif %}
   </div>
   {%- if v.watch %}
   <label class="toggle"><input type="checkbox" data-toggle-refresh> Show refreshes that were not looks ({{ v.watch }})</label>
@@ -70,6 +71,7 @@
     {%- endfor %}
   </ol>
   <p class="strip-sum"><b class="mono">{{ v.sirens | length }}</b> siren{{ 's' if v.sirens|length != 1 }} · <b class="mono">{{ v.refusals }}</b> request{{ 's' if v.refusals != 1 }} refused · <span class="cf-tag">Counterfactual</span> {{ v.counterfactual }} {{ v.contract_line }} <a href="{{ href }}#voyage">The voyage</a></p>
+  {%- if v.autonomy %}<p class="v-autonomy" data-level="{{ v.autonomy.effective }}"><b>Agent autonomy, read from Flagsmith now:</b> {{ v.autonomy.flag_text }}. The signed contract allows {{ v.autonomy.contract }}; the agent gets the stricter: <b class="mono">{{ v.autonomy.effective }}</b>{% if v.autonomy.effective == "off" %} (grounded: every agent call is refused){% elif v.autonomy.effective == "ask" %} (every action waits for the owner's tap){% else %} (keep control may run without a tap; shipping always waits for it){% endif %}.</p>{% endif %}
 </div>
 {%- endif %}
 {%- endmacro %}

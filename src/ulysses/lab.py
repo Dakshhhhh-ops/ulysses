@@ -318,6 +318,34 @@ def setup_demo(cfg: LabConfig) -> dict:
     return state["demo"]
 
 
+def _autonomy_admin(cfg: LabConfig):
+    from .autonomy import AutonomyAdmin
+
+    d = load_state().get("demo") or setup_demo(cfg)
+    return AutonomyAdmin(Admin(cfg), d["project_id"], {"id": d["environment_id"], "key": d["environment_key"]})
+
+
+def ensure_autonomy_flag(cfg: LabConfig, owners: dict[str, str], default: str = "ask") -> dict:
+    """The agent-autonomy flag in the demo environment: ``default`` for everyone, a segment override per owner."""
+    out = _autonomy_admin(cfg).ensure(owners, default)
+    state = load_state()
+    state.setdefault("demo", {})["autonomy"] = out
+    save_state(state)
+    return out
+
+
+def set_autonomy(cfg: LabConfig, value: str, owner: str | None = None) -> dict:
+    """Change the agent's autonomy for ``owner`` (None: the environment's value) in Flagsmith."""
+    from .autonomy import LEVELS
+
+    if value not in LEVELS:
+        raise ValueError(f"autonomy must be one of {', '.join(LEVELS)}")
+    adm = _autonomy_admin(cfg)
+    fid = adm.feature("ask")
+    adm.set_value(fid, value, owner=owner)
+    return {"flag": adm.flag, "owner": owner, "value": value, "feature_id": fid}
+
+
 def new_demo_experiment(cfg: LabConfig, name: str, hypothesis: str, *, which: str = "cta",
                         replace: bool = False, governed: set[int] | None = None, announce=None) -> dict:
     """A fresh experiment (status created) on the demo flag (``cta``) or the A/A flag (``aa``)."""

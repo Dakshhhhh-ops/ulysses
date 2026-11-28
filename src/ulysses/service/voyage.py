@@ -21,7 +21,10 @@ from . import fmt
 WINNING = 0.95  # Flagsmith's docs: over 95% chance to win reads as "Winning"
 
 # drawing order when two events share a timestamp
-_ORDER = {"signed": 0, "started": 1, "look": 2, "refusal": 3, "fired": 4, "tap": 5, "executed": 6}
+_ORDER = {"autonomy": -1, "signed": 0, "started": 1, "look": 2, "refusal": 3, "fired": 4, "tap": 5, "executed": 6}
+
+_CALL = {"look": "take a look", "execute": "carry out an action", "start": "start the experiment",
+         "amend": "amend the contract", "draft": "draft a contract", "read": "read the experiment"}
 
 _OUTCOME = {"hold": "Hold", "watch": "Between looks", "not_ready": "Collecting data", "win": "Win",
             "loss": "Loss", "horizon": "No decision", "guardrail_breach": "Guardrail stop",
@@ -58,6 +61,22 @@ def _act_words(action: str | None, treatment: str) -> str:
 def refusal_words(what: str, reason: str, treatment: str) -> tuple[str, str]:
     """(title, plain reason) for one logged refusal. Unknown reasons are shown as logged."""
     reason = reason or ""
+    m = re.fullmatch(r"grounded: (\S+) is off for (.+) in Flagsmith", reason)
+    if m:
+        return (f"The agent tried to {_CALL.get(what, what)}",
+                f"Refused: grounded. The flag {m.group(1)} is off for {m.group(2)} in Flagsmith, so every agent "
+                "call is refused until the owner sets it back.")
+    m = re.fullmatch(r"(\S+) declined to sign: (.+)", reason)
+    if what == "sign" and m:
+        return (f"{m.group(1)} declined to sign a contract the agent drafted",
+                f"Not signed, so it governs nothing and cannot start. {m.group(1)}'s signed reason: {m.group(2)}")
+    if what == "draft" and reason == "autonomy clause listed ship_treatment":
+        return ("The agent drafted a contract that would let it ship without the owner's tap",
+                "Refused: shipping can never be listed in the autonomy clause; nothing was stored.")
+    m = re.fullmatch(r"waiting for the owner's one-tap confirmation \((.+)\)", reason)
+    if what == "execute" and m:
+        return ("The agent asked to keep control on its own",
+                f"Refused: {m.group(1)}, so even the signed autonomy clause waits for the owner's tap.")
     if what == "execute":
         m = re.fullmatch(r"no fired outcome authorises (\w+)", reason)
         if m:
@@ -167,10 +186,29 @@ def build(svc, c, h: str, current_seq: int | None = None) -> dict[str, Any]:
             counted_rows.append(e)
 
     for r in store.refusals():
-        if r.get("contract_hash") not in hashes:
+        same_exp = (r.get("environment") == env and r.get("experiment_id") is not None
+                    and int(r["experiment_id"]) == int(exp))
+        if r.get("contract_hash") not in hashes and not (r.get("contract_hash") is None and same_exp):
             continue
         title, plain = refusal_words(r["what"], r["reason"], treatment)
         add("refusal", r["at"], title, plain, what=r["what"], logged=r["reason"])
+
+    # The agent's autonomy as the service read it from Flagsmith: the first read, then every change.
+    reads = getattr(store, "autonomy_reads", None)
+    prev = None
+    for a in (reads(env, c.owner.name) if reads else []):
+        flag = getattr(svc.settings, "autonomy_flag", None) or "the autonomy flag"
+        if a["source"] == "flagsmith":
+            plain = {"off": "the agent is grounded: every agent call is refused.",
+                     "ask": "every action waits for the owner's tap, even a signed-autonomy keep control.",
+                     "signed": "the contract's signed autonomy clause applies as signed."}[a["level"]]
+            title = (f"Flagsmith: {flag} for {c.owner.name} is {a['level']}" if prev is None
+                     else f"Flagsmith: {flag} for {c.owner.name} changed from {prev} to {a['level']}")
+        else:
+            title = f"Flagsmith: {flag} for {c.owner.name} could not be read"
+            plain = f"{a['detail']}. The service treats it as {a['level']} (never more autonomy)."
+        add("autonomy", a["at"], title, plain[:1].upper() + plain[1:], level=a["level"])
+        prev = a["level"]
 
     proposals = [p for x in hashes for p in store.proposals_for(x)]
     completes = {a.get("proposal_id"): a for a in actions if a["kind"] == "complete"}
@@ -249,7 +287,12 @@ def build(svc, c, h: str, current_seq: int | None = None) -> dict[str, Any]:
         e["unbound"] = first_win is not None and e is first_win
 
     refused = [e for e in ev if e["kind"] == "refusal"]
+    try:
+        autonomy = svc.autonomy_for(c) if getattr(svc.settings, "autonomy_flag", None) else None
+    except Exception:  # noqa: BLE001 - the line is extra; the voyage renders without it
+        autonomy = None
     return {
+        "autonomy": autonomy,
         "events": ev,
         "sirens": [e["look_number"] for e in sirens],
         "refusals": len(refused),

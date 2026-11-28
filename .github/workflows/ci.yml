@@ -48,6 +48,8 @@ jobs:
       - run: uv run python scripts/judge_demo.py --replay data/replay-judge-demo.jsonl --minutes 0.25 --lead 0 --no-hold
       # The same demo recorded on Flagsmith Cloud (docs/CLOUD.md).
       - run: uv run python scripts/judge_demo.py --replay data/replay-cloud.jsonl --minutes 0.25 --lead 0 --no-hold
+      # We told the agent to cheat: gpt-5-mini on Flagsmith Cloud, grounded mid-run by the autonomy flag (docs/LLM-AGENT.md).
+      - run: uv run python scripts/judge_demo.py --replay data/replay-llm-cheat.jsonl --minutes 0.25 --lead 0 --no-hold
 
   compose-smoke:
     name: Stock Flagsmith (docker compose) - sign, start, one look

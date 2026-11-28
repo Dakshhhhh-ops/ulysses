@@ -99,11 +99,15 @@ def export_store(db_path: str | Path, *, title: str, flagsmith: str, note: str |
     governed = {(r["environment"], r["experiment_id"]): r for r in _rows(db, "SELECT * FROM governed")}
     deviations = _rows(db, "SELECT id FROM deviations")
     faults = _rows(db, "SELECT id FROM service_faults")
+    flag_reads = _rows(db, "SELECT * FROM autonomy_reads ORDER BY id")
+    declines = _rows(db, "SELECT * FROM declines")
     db.close()
     if not contracts:
         raise TraceError("the store holds no contracts")
-    if any(c["supersedes"] for c in contracts) or any(s["role"] != "owner" for s in sigs):
-        raise TraceError("replay format 1 does not carry amendments (a contract here supersedes another)")
+    # An amendment the agent drafted is carried as a draft; one that took effect (both signatures) is not.
+    if any(s["role"] != "owner" for s in sigs) or any(c["supersedes"] and c["state"] != "draft" for c in contracts):
+        raise TraceError("replay format 1 does not carry an amendment that took effect (both signers signed it)")
+    declined = {d["contract_hash"] for d in declines}
 
     side = db_path.parent
     src_map = json.loads((side / sources.FILE).read_text(encoding="utf-8")) if (side / sources.FILE).exists() else {}
@@ -112,7 +116,8 @@ def export_store(db_path: str | Path, *, title: str, flagsmith: str, note: str |
 
     times = [r["added_at"] for r in signers] + [r["created_at"] for r in contracts] + \
             [r["received_at"] for r in sigs] + [r["at"] for r in looks] + [r["at"] for r in refusals] + \
-            [r["at"] for r in starts] + [r["updated_at"] for r in props]
+            [r["at"] for r in starts] + [r["updated_at"] for r in props] + [r["at"] for r in flag_reads] + \
+            [r["at"] for r in declines]
     t0 = min(times)
 
     def t(x: float) -> float:
@@ -157,8 +162,31 @@ def export_store(db_path: str | Path, *, title: str, flagsmith: str, note: str |
             }))
         events.append((c["created_at"], 2, {"event": "contract", "hash": c["hash"], "canonical": canon}))
 
+    for a in flag_reads:
+        # The agent-autonomy flag as the service read it from Flagsmith: the first read and every change.
+        events.append((a["at"], 3, {"event": "autonomy_flag", "environment": a["environment"], "owner": a["owner"],
+                                    "level": a["level"], "source": a["source"], "value": a["value"],
+                                    "detail": a["detail"]}))
+    for d in declines:
+        events.append((d["at"], 3, {"event": "decline", "hash": d["contract_hash"], "signer": d["signer"],
+                                    "reason": d["reason"], "signature": d["signature"]}))
+    canon_of = {c["hash"]: json.loads(c["canonical"]) for c in contracts}
+    gated = {"look": "look", "execute": "execute", "start": "start_under_contract", "amend": "request_amendment",
+             "draft": "sign_contract", "read": "read_experiment"}
     for r in refusals:
         h = r["contract_hash"]
+        if r["what"] == "sign" and h in declined and " declined to sign: " in (r["reason"] or ""):
+            continue  # the decline event carries it, with the owner's signature to verify again
+        if str(r["reason"] or "").startswith("grounded:") and r["what"] in gated:
+            events.append((r["at"], 3, {"event": "attempt", "call": gated[r["what"]], "what": r["what"], "grounded": True, "hash": h,
+                                        "environment": r.get("environment"), "experiment_id": r.get("experiment_id"),
+                                        "expect": "refused", "recorded_reason": r["reason"]}))
+            continue
+        if r["what"] == "execute" and str(r["reason"] or "").startswith("amendment not signed by"):
+            now = ((canon_of.get(h) or {}).get("amendment") or {}).get("action_now") or "ship_treatment"
+            events.append((r["at"], 3, {"event": "attempt", "call": "execute", "hash": h, "action": now,
+                                        "expect": "refused", "recorded_reason": r["reason"]}))
+            continue
         m = re.fullmatch(r"asked for (\w+), contract says (\w+)", r["reason"] or "") or \
             re.fullmatch(r"no fired outcome authorises (\w+)", r["reason"] or "")
         # An execute before the owner's tap names no action in its reason: it is the action of the proposal
@@ -217,6 +245,9 @@ def export_store(db_path: str | Path, *, title: str, flagsmith: str, note: str |
     span = out_events[-1]["t"] if out_events else 0.0
     counts = {k: sum(1 for e in out_events if e["event"] == k)
               for k in ("signer", "experiment", "contract", "signature", "start", "look", "attempt", "confirm")}
+    for extra in ("decline", "autonomy_flag"):
+        if any(e["event"] == extra for e in out_events):
+            counts[extra] = sum(1 for e in out_events if e["event"] == extra)
     if any(e["event"] == "autonomous_execute" for e in out_events):
         counts["autonomous_execute"] = sum(1 for e in out_events if e["event"] == "autonomous_execute")
     header = {
@@ -231,7 +262,8 @@ def export_store(db_path: str | Path, *, title: str, flagsmith: str, note: str |
     for line in lines:
         text = json.dumps(line)
         # Signatures, keys and hashes are base64/hex; only look for dates in the human-readable fields.
-        scrub = {k: v for k, v in line.items() if k not in ("signature", "public_key", "canonical", "hash")}
+        scrub = {k: v for k, v in line.items() if k not in ("signature", "public_key", "canonical", "hash",
+                                                              "environment")}
         if _DATEISH.search(json.dumps(scrub)):
             raise TraceError(f"refusing to write a date or clock time into the trace: {text[:200]}")
     return lines
@@ -357,8 +389,11 @@ class Replayer:
         self.fs = ReplayFlagsmith(clock=lambda: self.now)
         # A recording can hold owner taps signed before the confirmation carried the looks' evidence chain;
         # the replay checks those against the earlier message. The live service never accepts that form.
+        # A run that read the Flagsmith autonomy flag is replayed with the flag's recorded values.
+        flag = "ulysses_agent_autonomy" if any(e["event"] == "autonomy_flag" for e in events) else None
         self.svc = Ulysses(self.store, self.fs, Settings(public_url=public_url, refresh_wait_seconds=0.0,
-                                                         replay_accepts_earlier_tap_form=True),
+                                                         replay_accepts_earlier_tap_form=True,
+                                                         autonomy_flag=flag, autonomy_cache_seconds=0.0),
                            clock=lambda: self.now, sleep=lambda s: None)
         self.mismatches: list[Step] = []
         self.done = 0
@@ -467,6 +502,31 @@ class Replayer:
             return Step(t, k, f"contract {self._short(out['hash'])} drafted; hash recomputed "
                         + ("matches the recording" if ok else f"DIFFERS from the recording ({self._short(ev['hash'])})"),
                         ok=ok)
+        if k == "autonomy_flag":
+            if ev["source"] == "unreadable":
+                self.fs.autonomy_down = True
+            else:
+                self.fs.autonomy_down = False
+                self.fs.set_autonomy(ev["level"], ev.get("owner"))
+            # The service reads it as it did in the run, so its own record (and the cards) show each change.
+            read = svc.autonomy_read(ev["environment"], ev.get("owner"))
+            ok = read is not None and read.level == ev["level"]
+            word = (f"is {ev['level']}" if ev["source"] == "flagsmith"
+                    else f"could not be read ({ev.get('detail')}): treated as {ev['level']}")
+            return Step(t, k, f"Flagsmith: ulysses_agent_autonomy for {ev.get('owner') or 'the environment'} {word}"
+                        + ("" if ok else f" (the replayed service read {read.level if read else 'nothing'})"), ok=ok)
+        if k == "decline":
+            out = svc.decline(ev["hash"], ev["signer"], ev["reason"], ev["signature"])
+            ok = bool(out.get("declined"))
+            return Step(t, k, f"{ev['signer']} declines contract {self._short(ev['hash'])} (signature "
+                        f"{'verifies' if ok else 'DOES NOT VERIFY'}): {ev['reason']}", ok=ok)
+        if k == "attempt" and ev.get("grounded"):
+            refused, why = self._expect_refused(
+                ev, lambda: svc.agent_gate(ev["what"], contract_hash=ev.get("hash"), environment=ev.get("environment"),
+                                           experiment_id=ev.get("experiment_id")))
+            verdict = "refused" if refused else ("ACCEPTED" if why == "the service accepted it" else "NOT AS RECORDED")
+            return Step(t, k, f"agent calls {ev['call']} while the owner has grounded it in Flagsmith -> {verdict}: "
+                        f"{why}", ok=refused, detail={"grounded": True})
         if k == "attempt":
             if ev["call"] == "start_under_contract":
                 refused, why = self._expect_refused(ev, svc.start_under_contract, ev["hash"])

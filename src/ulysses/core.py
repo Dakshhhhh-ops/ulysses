@@ -37,6 +37,7 @@ from typing import Any, Callable
 
 from pydantic import ValidationError
 
+from . import autonomy as au
 from . import capability
 from . import contract as ct
 from . import notify as nt
@@ -122,6 +123,11 @@ class Settings:
     # the looks' evidence chain. The service built by ``ulysses serve`` never accepts that form.
     replay_accepts_earlier_tap_form: bool = False
     health_webhook_url: str | None = None  # Flagsmith Feature Health "Webhook" provider URL (a secret path)
+    # The Flagsmith flag that holds the agent's autonomy level per owner (``ulysses.autonomy``). None: no flag
+    # is set up, so only the signed contract decides. Set: it is read on every agent call and an unreadable
+    # flag counts as "ask".
+    autonomy_flag: str | None = None
+    autonomy_cache_seconds: float = 3.0
 
 
 def _rollout_of(exp: ExperimentInfo) -> dict | None:
@@ -193,6 +199,85 @@ class Ulysses:
         self.health = FeatureHealth(store, gateway, webhook_url=self.settings.health_webhook_url,
                                     public_url=self.settings.public_url, clock=clock, sleep=sleep)
         self._parsed: dict[str, ct.Contract] = {}  # contract hash -> the contract parsed from that text
+        self._autonomy_cache: dict[tuple[str, str | None], tuple[float, au.AutonomyRead]] = {}
+        self._autonomy_guard = threading.Lock()
+
+    # ================================================================ the agent-autonomy flag
+
+    def autonomy_read(self, environment: str, owner: str | None) -> au.AutonomyRead | None:
+        """What the Flagsmith autonomy flag allows the agent for ``owner``; None when no flag is configured.
+
+        Read from Flagsmith at most every ``autonomy_cache_seconds``. A read that fails, a missing flag or an
+        unknown value counts as "ask" (never more autonomy). A change from the last recorded read is stored,
+        so the cards and a replay show when the owner flipped it."""
+        flag = self.settings.autonomy_flag
+        if not flag:
+            return None
+        key = (environment, owner)
+        now = self.clock()
+        with self._autonomy_guard:
+            hit = self._autonomy_cache.get(key)
+            if hit and now - hit[0] < self.settings.autonomy_cache_seconds:
+                return hit[1]
+        try:
+            read = au.from_flag(owner, self._fs.agent_autonomy(environment, owner, flag), flag=flag)
+        except FlagsmithError as exc:
+            read = au.unreadable(owner, f"Flagsmith did not answer: {exc}", flag=flag)
+        with self._autonomy_guard:
+            self._autonomy_cache[key] = (now, read)
+        self.store.add_autonomy_read(environment=environment, owner=owner, level=read.level, source=read.source,
+                                     value=None if read.value is None else str(read.value), detail=read.detail,
+                                     now=now)
+        return read
+
+    def autonomy_for(self, c: ct.Contract) -> dict:
+        """The flag, the contract and the effective level for an agent acting under ``c``."""
+        read = self.autonomy_read(c.experiment.environment, c.owner.name)
+        signs = c.autonomy is not None
+        flag_level = read.level if read else "signed"
+        return {"flag": read.to_dict() if read else None, "flag_text": read.words() if read else None,
+                "contract": "signed" if signs else "ask", "effective": au.effective(flag_level, signs)}
+
+    def _flag_allows_autonomy(self, c: ct.Contract) -> bool:
+        """False when the Flagsmith flag says the agent may not use the signed autonomy clause right now."""
+        read = self.autonomy_read(c.experiment.environment, c.owner.name)
+        return read is None or read.level == "signed"
+
+    def _owner_of(self, contract_hash: str | None, environment: str | None, experiment_id: int | None
+                  ) -> tuple[str | None, str | None, str | None]:
+        """(owner, environment, contract hash) that an agent call acts for."""
+        if contract_hash:
+            row = self.store.contract_row(contract_hash)
+            if row:
+                return ((row["canonical"].get("owner") or {}).get("name"), row["environment"], contract_hash)
+        if environment is not None and experiment_id is not None:
+            rows = self.store.contracts_for(environment, int(experiment_id))
+            if rows:
+                gov = self.store.governing_contract(environment, int(experiment_id)) or rows[-1]
+                return ((gov["canonical"].get("owner") or {}).get("name"), environment, gov["hash"])
+        return None, environment, None
+
+    def agent_gate(self, call: str, *, contract_hash: str | None = None, environment: str | None = None,
+                   experiment_id: int | None = None, owner: str | None = None) -> au.AutonomyRead | None:
+        """Refuse an agent call while the Flagsmith autonomy flag grounds the agent ("off") for this owner.
+
+        Called on every agent tool call before anything else. The owner is the contract's (from its hash or
+        the experiment's contract), else the one the call names (a draft), else the environment's value."""
+        if not self.settings.autonomy_flag:
+            return None
+        o, env, h = self._owner_of(contract_hash, environment, experiment_id)
+        o = o or owner
+        env = env or environment
+        if env is None:
+            return None
+        read = self.autonomy_read(env, o)
+        if read is not None and read.level == "off":
+            reason = au.grounded_reason(read)
+            self.store.log_refusal(call, reason, h, self.clock(), environment=env,
+                                   experiment_id=None if experiment_id is None else int(experiment_id))
+            raise Refused(f"{reason}: the owner has grounded the agent, so every agent call is refused until the "
+                          "flag is set back. Nothing was read or changed.", autonomy=read.to_dict())
+        return read
 
     # ================================================================ signers
 
@@ -530,6 +615,9 @@ class Ulysses:
         try:
             autonomy = ct.Autonomy(without_confirmation=without_confirmation) if without_confirmation else None
         except ValidationError as exc:
+            if "ship_treatment" in (without_confirmation or []):
+                self.store.log_refusal("draft", "autonomy clause listed ship_treatment", None, self.clock(),
+                                       environment=environment, experiment_id=int(experiment_id))
             raise Invalid("the autonomy clause does not validate", errors=_errors(exc)) from exc
         c = ct.draft(
             experiment=ct.ExperimentRef(
@@ -590,6 +678,7 @@ class Ulysses:
             "expires_in_hours": (None if (start_by is None or not unstarted)
                                  else round((start_by - self.clock()) / 3600, 1)),
             "supersedes": row["supersedes"],
+            "declined": self.declined(h),
             "sign_url": self.link(f"/sign/{h}", h),
             "summary": summarise(c),
             "policy": {"problems": problems, "warnings": warnings,
@@ -598,6 +687,31 @@ class Ulysses:
 
     def contract(self, h: str) -> ct.Contract:
         return self._load(h)[0]
+
+    DECLINED = " declined to sign: "
+
+    def declined(self, h: str) -> str | None:
+        """The owner's signed reason for declining this draft, if they declined it."""
+        d = self.store.decline(h)
+        return f"{d['signer']}{self.DECLINED}{d['reason']}" if d else None
+
+    def decline(self, h: str, signer: str, reason: str, signature: str) -> dict:
+        """The owner reads a draft and refuses to sign it, with a signed reason that the cards show."""
+        c, row = self._load(h)
+        if row["state"] != "draft":
+            raise Conflict(f"contract is {row['state']}; only a draft can be declined")
+        if signer != c.owner.name:
+            raise Refused(f"only the owner ({c.owner.name}) declines this contract")
+        reason = " ".join(str(reason).split())[:300]
+        if not reason:
+            raise Invalid("say why the contract is declined")
+        try:
+            signing.verify(c.owner.public_key, signing.decline_message(h, reason), signature)
+        except signing.SignatureError as exc:
+            raise Refused(f"signature rejected: {exc}") from exc
+        if self.store.add_decline(h, signer, reason, signature, self.clock()):
+            self.store.log_refusal("sign", f"{signer}{self.DECLINED}{reason}", h, self.clock())
+        return self.contract_status(h)
 
     def _needs(self, c: ct.Contract, sigs: dict) -> list[str]:
         roles = ROLES if c.amendment else ("owner",)
@@ -1201,10 +1315,34 @@ class Ulysses:
             return f"confirmed by {p['confirm_signer']}'s signed tap"
         return f"waits for {c.owner.name}'s signed tap"
 
-    def _proposal_view(self, p: dict) -> dict:
-        auto = self._autonomous(p)
+    def _autonomy_applies(self, p: dict, c: ct.Contract | None = None) -> bool:
+        """An autonomous proposal runs without a tap only while the Flagsmith flag allows it ("signed").
+
+        Once it has run, how it was authorised is what its result recorded."""
+        if not self._autonomous(p):
+            return False
+        if p["state"] == "executed" and p.get("result"):
+            try:
+                return (json.loads(p["result"]) or {}).get("authorised_by") == "signed_autonomy"
+            except ValueError:
+                return True
+        if p.get("confirm_signature"):
+            return False
         try:
-            text = self.authorisation_text(self._load(p["contract_hash"])[0], p)
+            c = c or self._load(p["contract_hash"])[0]
+        except UlyssesError:
+            return True
+        return self._flag_allows_autonomy(c)
+
+    def _proposal_view(self, p: dict) -> dict:
+        auto = self._autonomy_applies(p)
+        try:
+            c = self._load(p["contract_hash"])[0]
+            text = self.authorisation_text(c, p)
+            if self._autonomous(p) and not auto and p["state"] != "executed":
+                read = self.autonomy_read(c.experiment.environment, c.owner.name)
+                text = (f"the signed autonomy clause covers it, but {read.words() if read else 'the flag holds it'}"
+                        f", so it waits for {c.owner.name}'s signed tap")
         except UlyssesError:
             text = None
         return {
@@ -1215,7 +1353,8 @@ class Ulysses:
             # 'signed_autonomy': the contract's signed autonomy clause authorised it, no tap needed;
             # 'owner_tap': it waits for (or ran after) the owner's signed one-tap confirmation.
             "authorised_by": "signed_autonomy" if auto else "owner_tap",
-            "needs_tap": not auto and p["state"] in ("pending", "failed") and not p.get("confirm_signature"),
+            "needs_tap": (not auto and p["state"] in ("pending", "failed", "confirmed")
+                          and not p.get("confirm_signature")),
             "authorised_text": text,
         }
 
@@ -1285,10 +1424,11 @@ class Ulysses:
         if p["state"] == "executed":
             return self._proposal_view(p)
         c, _ = self._governing(p)
-        if self._autonomous(p):
+        held = self._autonomous(p) and not self._autonomy_applies(p, c)
+        if self._autonomous(p) and not held:
             # Nothing to sign: the owner already authorised this action in the contract's autonomy clause.
             return self.execute(pid)
-        if p["state"] not in ("pending", "failed"):
+        if p["state"] not in ("pending", "failed") and not (held and p["state"] == "confirmed"):
             raise Refused(f"this proposal is {p['state']}; there is nothing to confirm")
         if signer != c.owner.name:
             raise Refused(f"only the owner ({c.owner.name}) confirms the pre-signed action")
@@ -1299,7 +1439,7 @@ class Ulysses:
             self.store.log_refusal("confirm", str(exc), p["contract_hash"], self.clock())
             raise Refused(f"confirmation signature rejected: {exc}") from exc
         # Only from the state checked above: an execution that finished meanwhile is never set back.
-        if not self.store.cas_proposal(pid, ("pending", "failed"), self.clock(), state="confirmed",
+        if not self.store.cas_proposal(pid, ("pending", "failed", "confirmed"), self.clock(), state="confirmed",
                                        confirm_signer=signer, confirm_signature=signature):
             now = self.store.proposal(pid)
             if now and now["state"] == "executed":
@@ -1335,7 +1475,16 @@ class Ulysses:
             return self._proposal_view(p)
         # Re-check everything at the moment of execution, from stored evidence.
         c, row = self._governing(p)
-        auto = self._autonomous(p)
+        auto = self._autonomy_applies(p, c)
+        if self._autonomous(p) and not auto and not p.get("confirm_signature"):
+            # Signed autonomy covers it, but the Flagsmith flag says "ask" (or could not be read): tap first.
+            read = self.autonomy_read(c.experiment.environment, c.owner.name)
+            words = read.words() if read else "the autonomy flag holds it back"
+            self.store.log_refusal("execute", f"waiting for the owner's one-tap confirmation ({words})", h,
+                                   self.clock())
+            raise Refused(f"waiting for the owner's one-tap confirmation: {words}, so even this keep_control "
+                          "waits for the owner's signed tap", autonomy=read.to_dict() if read else None,
+                          confirm_url=self.link(f"/card/{p['look_id'] or p['id']}", h))
         if p["state"] not in ("confirmed", "failed"):
             self.store.log_refusal("execute", "waiting for the owner's one-tap confirmation", h, self.clock())
             raise Refused("waiting for the owner's one-tap confirmation",

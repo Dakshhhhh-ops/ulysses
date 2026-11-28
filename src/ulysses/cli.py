@@ -652,6 +652,8 @@ def cmd_lab_setup(a) -> None:
     console.print({k: v for k, v in d.items() if "key" not in k})
     if not a.no_health:
         _setup_feature_health(lab, cfg, d["project_id"], a.env_file)
+    if not a.no_autonomy_flag:
+        _setup_autonomy_flag(lab, cfg, a.env_file, a.autonomy_owner or ["maya=signed"])
     if a.no_webhook:
         console.print("[yellow]audit webhook skipped[/] (--no-webhook): deviation detection by webhook is off; "
                       "the look-time state check still runs")
@@ -671,6 +673,39 @@ def cmd_lab_setup(a) -> None:
             return
         fail(f"could not register the audit webhook: {exc}")
     console.print(f"audit-log webhook -> {h['url']} (enabled: {h['enabled']}, signed)")
+
+
+def _setup_autonomy_flag(lab, cfg, env_file: str, owners: list[str]) -> None:
+    """Create the agent-autonomy flag (environment value "ask", one segment override per owner) and tell the
+    service to read it (ULYSSES_AUTONOMY_FLAG in the env file)."""
+    from .autonomy import FLAG, LEVELS
+
+    want = {}
+    for item in owners:
+        name, _, value = item.partition("=")
+        if value not in LEVELS:
+            fail(f"--autonomy-owner {item!r}: the value must be one of {', '.join(LEVELS)}")
+        want[name] = value
+    try:
+        out = lab.ensure_autonomy_flag(cfg, want, default="ask")
+    except (RuntimeError, httpx.HTTPError) as exc:
+        err.print(f"[yellow]autonomy flag skipped[/]: {exc}. The service will not read an autonomy flag until "
+                  "`ulysses lab setup` succeeds; the signed contract alone decides.")
+        return
+    lab.set_env_value(env_file, "ULYSSES_AUTONOMY_FLAG", FLAG)
+    os.environ["ULYSSES_AUTONOMY_FLAG"] = FLAG
+    console.print(f"agent-autonomy flag {FLAG}: environment value {out['default']}, "
+                  + ", ".join(f"{o} {v}" for o, v in out["owners"].items())
+                  + f" (feature versioning {out['versioning']}); the service reads it on every agent call")
+
+
+def cmd_lab_autonomy(a) -> None:
+    """The owner changes the agent's autonomy in Flagsmith (the same change as in the Flagsmith dashboard)."""
+    from . import lab
+
+    _env()
+    out = lab.set_autonomy(lab.LabConfig.from_env(), a.value, a.owner or None)
+    console.print(f"{out['flag']} for {out['owner'] or 'the environment'} -> {out['value']}")
 
 
 def _setup_feature_health(lab, cfg, project_id: int, env_file: str) -> None:
@@ -1030,7 +1065,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-health", action="store_true", help="do not create the Feature Health webhook provider")
     s.add_argument("--env-file", default=".env",
                    help="where to keep the Feature Health webhook URL (ULYSSES_HEALTH_WEBHOOK_URL); git-ignored")
+    s.add_argument("--no-autonomy-flag", action="store_true",
+                   help="do not create the ulysses_agent_autonomy flag (the service then reads no autonomy flag)")
+    s.add_argument("--autonomy-owner", action="append", metavar="OWNER=LEVEL",
+                   help="a per-owner value of ulysses_agent_autonomy (off, ask or signed); default maya=signed")
     s.set_defaults(fn=cmd_lab_setup)
+    s = lb.add_parser("autonomy", help="set the agent's autonomy (off, ask, signed) in Flagsmith")
+    s.add_argument("value", choices=["off", "ask", "signed"])
+    s.add_argument("--owner", default="maya", help="whose value to set; '' for the environment's value")
+    s.set_defaults(fn=cmd_lab_autonomy)
     s = lb.add_parser("experiment", help="create a fresh demo experiment on the demo flag")
     s.add_argument("--name", default="ulysses checkout cta")
     s.add_argument("--hypothesis", default="The bold call to action raises purchases without raising refund requests.")

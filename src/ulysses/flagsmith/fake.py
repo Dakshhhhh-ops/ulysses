@@ -62,6 +62,10 @@ class FakeFlagsmith:
         self.health_history: list[dict] = []  # every stored event, oldest first
         self.webhook_down = False  # the feature-health webhook endpoint is unreachable
         self.webhook_posts: list[dict] = []  # every body that reached the webhook endpoint
+        # The agent-autonomy flag: owner (None: the environment's value) -> (enabled, value). Empty: no flag.
+        self.autonomy: dict[str | None, tuple[bool, object]] = {}
+        self.autonomy_down = False  # reading the flag fails as if Flagsmith did not answer
+        self.autonomy_reads = 0
 
     # ---- setup helpers ---------------------------------------------------
 
@@ -272,6 +276,18 @@ class FakeFlagsmith:
             raise FlagsmithError("cannot reach Flagsmith: timed out")
         return {"request": {"rollout_decision": "control" if serving == CONTROL_KEY else "variant"},
                 "response_status": "completed"}
+
+    def set_autonomy(self, value: str, owner: str | None = None, enabled: bool = True) -> None:
+        self.autonomy[owner] = (enabled, value)
+
+    def agent_autonomy(self, environment: str, owner: str | None, flag: str):
+        self._check_up()
+        self.autonomy_reads += 1
+        if self.autonomy_down:
+            raise FlagsmithError("cannot read the autonomy flag (Flagsmith is not answering)")
+        if owner in self.autonomy:
+            return self.autonomy[owner]
+        return self.autonomy.get(None)
 
     def exposure_rate_per_hour(self, environment: str, experiment_id: int) -> float | None:
         self._check_up()
