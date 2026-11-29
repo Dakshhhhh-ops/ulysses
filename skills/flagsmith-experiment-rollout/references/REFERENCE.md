@@ -27,6 +27,14 @@ strings raw. Do not put `--jq` on a call that returns an empty body (the refresh
 | `GET .../experiments/X/results/` | `{"results": null}` until the first refresh finishes |
 | `GET .../experiments/X/` | `status`, `hypothesis`, `metrics[]` (`metric`, `metric_name`, `direction`, `expected_direction`), `feature.multivariate_options[]` (`id`, `key`), `experiment_rollout` |
 
+After the rollout (the scripts build these; never by hand):
+
+| Call | Notes |
+|---|---|
+| `GET api/v1/features/featurestates/?environment=<env id>&feature=<flag id>` | the flag's feature states here: the environment default (`feature_segment: null`) and segment overrides, with `enabled`, `feature_state_value`, `multivariate_feature_state_values`. `complete.sh` saves it to `.flagsmith-rollout/<X>-before.json` |
+| `flagsmith flag update <flag> --enable --value V --type T --weight <id>=<pct>` (or `--disable`) | what `rollback.sh` writes to put the environment default back; it cannot recreate the experiment's rollout override or reopen a completed experiment |
+| `flagsmith feature update <flag> --archive` | what `cleanup.sh --archive` runs: project-wide, reversible with `--unarchive`, nothing deleted |
+
 Statuses: `created`, `running`, `paused`, `completed` (terminal). After `complete`, exactly one more
 refresh is allowed; it freezes the results at the end time (`is_final: true`).
 

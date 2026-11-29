@@ -6,6 +6,9 @@
 * The skill's write scripts refuse a production environment without its typed name, and ``complete.sh``
   completes only on the stop rule's own SHIP / KEEP_CONTROL verdict. These run the real scripts with bash
   against a fake ``flagsmith`` that logs every call.
+* ``complete.sh`` saves the flag's state first; ``rollback.sh`` shows the diff, writes only with the person's typed
+  "rollback <id>" (and a production environment's typed name), and verifies RESTORED; ``cleanup.sh`` prints the
+  code-removal checklist and archives (never deletes) only with the person's typed "archive <flag>".
 * ``stop_rule.py check`` says ``NO_EXPOSURES`` when a read 4+ minutes after the start counts nobody.
 * The skill's scripts use only the Python standard library.
 """
@@ -130,21 +133,82 @@ FAKE = r'''#!/usr/bin/env bash
 echo "$*" >> "$FAKE_DIR/calls.log"
 case "$1 $2" in
   "config --jq") echo '"envkey"'; exit 0 ;;
-  "environment get") echo "\"$FAKE_ENV_NAME\""; exit 0 ;;
+  "environment get") if [ "${5:-}" = .id ]; then echo 1; else echo "\"$FAKE_ENV_NAME\""; fi; exit 0 ;;
+  "environment list") echo "$FAKE_ENVS"; exit 0 ;;
+  "feature get"|"feature update"|"flag get"|"flag update") exec "$PYTHON" "$FAKE_DIR/fake_state.py" "$@" ;;
 esac
 if [ "$1" = api ]; then
   case "$2" in
+    api/v1/features/featurestates/\?environment=1\&feature=5) exec "$PYTHON" "$FAKE_DIR/fake_state.py" featurestates ;;
     */results/refresh/) exit 0 ;;
     */results/) cat "$FAKE_DIR/results.json"; exit 0 ;;
-    */complete/) echo '{"status":"completed","rollout_decision":"variant","rollout_variant":10}'; exit 0 ;;
+    */complete/) "$PYTHON" "$FAKE_DIR/fake_state.py" complete "$@" >/dev/null
+                 echo '{"status":"completed","rollout_decision":"variant","rollout_variant":10}'; exit 0 ;;
     */start/) echo '{"status":"running"}'; exit 0 ;;
     */experiments/*/)
       if [ "$3" = --jq ]; then echo '"skill_cta"'; else cat "$FAKE_DIR/experiment.json"; fi; exit 0 ;;
   esac
 fi
-if [ "$1" = eval ]; then echo '{"enabled":true,"value":"bold","variant":"b"}'; exit 0; fi
+if [ "$1" = eval ]; then exec "$PYTHON" "$FAKE_DIR/fake_state.py" eval; fi
 echo "unexpected: $*" >&2; exit 9
 '''
+
+# The flag's state in the fake: the environment default during the experiment (control, the variation at 0%, the
+# experiment's own rollout override on top), what complete / flag update / feature update do to it, and what eval serves.
+FAKE_STATE = r'''
+import json, os, sys
+D = os.environ["FAKE_DIR"]; P = os.path.join(D, "state.json")
+st = json.load(open(P, encoding="utf-8")); a = sys.argv[1:]
+rows = st["featurestates"]["results"]; env = next(r for r in rows if r["feature_segment"] is None)
+def save(): json.dump(st, open(P, "w", encoding="utf-8"))
+def val(o): print(json.dumps(o)); sys.exit(0)
+jq = a[a.index("--jq") + 1] if "--jq" in a else None
+if a[0] == "featurestates": val(st["featurestates"])
+if a[0] == "complete":  # Flagsmith: the variant 100%, its rollout override removed
+    for m in env["multivariate_feature_state_values"]: m["percentage_allocation"] = 100.0
+    st["featurestates"]["results"] = [r for r in rows if r["feature_segment"] is None]; save(); val({})
+if a[:2] == ["feature", "get"]:
+    f = st["feature"]; val(f if jq is None else f["id"] if jq == ".id" else f["is_archived"])
+if a[:2] == ["feature", "update"]:
+    if "--archive" in a: st["feature"]["is_archived"] = True
+    save(); val({})
+if a[:2] == ["flag", "get"]: val({"enabled": env["enabled"]})
+if a[:2] == ["flag", "update"]:
+    if os.environ.get("FAKE_UPDATE_IGNORED"): val({})
+    if "--enable" in a: env["enabled"] = True
+    if "--disable" in a: env["enabled"] = False
+    if "--value" in a: env["feature_state_value"]["string_value"] = a[a.index("--value") + 1]
+    if "--weight" in a:
+        for kv in a[a.index("--weight") + 1].split(","):
+            k, w = kv.split("=")
+            for m in env["multivariate_feature_state_values"]:
+                if str(m["multivariate_feature_option"]) == k: m["percentage_allocation"] = float(w)
+    save(); val({})
+if a[0] == "eval":
+    full = [m for m in env["multivariate_feature_state_values"] if m["percentage_allocation"] >= 100]
+    if not env["enabled"]: val({"enabled": False, "value": None, "variant": None})
+    if full:
+        o = next(v for v in st["feature"]["variants"] if v["id"] == full[0]["multivariate_feature_option"])
+        val({"enabled": True, "value": o["value"], "variant": o["key"]})
+    val({"enabled": True, "value": env["feature_state_value"]["string_value"], "variant": None})
+sys.exit(9)
+'''
+
+
+def flag_state(enabled=True, weight=0.0, rollout_override=True):
+    env = {"id": 1, "feature": 5, "environment": 1, "identity": None, "feature_segment": None, "enabled": enabled,
+           "feature_state_value": {"type": "unicode", "string_value": "classic", "integer_value": None,
+                                   "boolean_value": None},
+           "multivariate_feature_state_values": [{"id": 1, "multivariate_feature_option": 10,
+                                                  "percentage_allocation": weight}]}
+    rows = [env]
+    if rollout_override:
+        rows.append({**env, "id": 2, "feature_segment": 77,
+                     "multivariate_feature_state_values": [{"id": 2, "multivariate_feature_option": 10,
+                                                            "percentage_allocation": 50.0}]})
+    return {"featurestates": {"count": len(rows), "next": None, "previous": None, "results": rows},
+            "feature": {"id": 5, "name": "skill_cta", "is_archived": False,
+                        "variants": [{"id": 10, "key": "b", "value": "bold"}]}}
 
 
 @pytest.fixture
@@ -156,20 +220,25 @@ def fake(tmp_path):
     sys.path.insert(0, str(ROOT / "tests"))
     from test_skills import experiment, results  # the shapes Flagsmith returns, shared with the stop rule tests
 
-    def run(script, *args, env_name="ulysses-demo", exp=None, res=None):
+    (tmp_path / "fake_state.py").write_text(FAKE_STATE, encoding="utf-8")
+    (tmp_path / "state.json").write_text(json.dumps(flag_state()), encoding="utf-8")
+
+    def run(script, *args, env_name="ulysses-demo", exp=None, res=None, envs=None, extra_env=None):
         (tmp_path / "experiment.json").write_text(json.dumps(exp or experiment()), encoding="utf-8")
         (tmp_path / "results.json").write_text(json.dumps(res or results(n=500, chance=0.9995)), encoding="utf-8")
         log = tmp_path / "calls.log"
         log.write_text("", encoding="utf-8")
         env = {**os.environ, "FAKE_DIR": tmp_path.as_posix(), "FAKE_ENV_NAME": env_name,
                "PYTHON": Path(sys.executable).as_posix(),
+               "FAKE_ENVS": json.dumps(envs if envs is not None else [{"name": env_name}]), **(extra_env or {}),
                "PATH": bin_dir.as_posix() + os.pathsep + os.environ.get("PATH", "")}
         if os.name == "nt":  # Git Bash rebuilds PATH from the Windows form; put the fake first in its own terms
             env["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
         p = subprocess.run([BASH, (SCRIPTS / script).as_posix(), *args], capture_output=True, text=True,
-                           env=env, timeout=120)
+                           env=env, timeout=120, cwd=tmp_path)
         return p, log.read_text(encoding="utf-8").splitlines()
 
+    run.dir = tmp_path
     return run
 
 
@@ -234,6 +303,200 @@ def test_look_stops_on_zero_exposures(fake):
     assert "NEXT: STOP" in p.stdout and "skill_cta" in p.stdout
 
 
+# ------------------------------------------------------------------------- rollback and cleanup
+
+def _done_experiment():
+    from test_skills import experiment
+    exp = experiment(status="completed")
+    exp.update(rollout_decision="variant", rollout_variant=10)
+    exp["feature"]["name"] = "skill_cta"
+    return exp
+
+
+def _flag_writes(calls):
+    return [c for c in calls if c.startswith(("flag update", "feature update", "feature delete", "flag delete"))
+            or "-X DELETE" in c or "-X PUT" in c or "-X PATCH" in c]
+
+
+@needs_bash
+def test_complete_saves_the_flag_state_before_it_completes(fake):
+    p, calls = fake("complete.sh", "7")
+    assert p.returncode == 0, p.stdout + p.stderr
+    snap = fake.dir / ".flagsmith-rollout" / "7-before.json"
+    assert snap.is_file() and ".flagsmith-rollout/7-before.json" in p.stdout
+    saved = json.loads(snap.read_text(encoding="utf-8"))
+    assert saved["flag"] == "skill_cta" and saved["environment"] == {"key": "envkey", "name": "ulysses-demo"}
+    assert saved["environment_default"] == {"enabled": True, "value": {"type": "string", "value": "classic"},
+                                            "weights": {"10": 0.0}}
+    assert "77" in saved["segment_overrides"]  # the experiment's rollout override, recorded
+    first_complete = next(i for i, c in enumerate(calls) if "/complete/" in c)
+    reads = [i for i, c in enumerate(calls) if "featurestates" in c]
+    assert reads and max(reads) < first_complete, calls  # saved before the write
+    assert not any(" -X " in c for c in calls if "featurestates" in c)  # GET only
+
+
+@needs_bash
+def test_complete_writes_nothing_when_the_state_cannot_be_saved(fake):
+    (fake.dir / "state.json").write_text(json.dumps({"featurestates": {"results": []}, "feature": {"id": 5}}),
+                                         encoding="utf-8")
+    p, calls = fake("complete.sh", "7")
+    assert p.returncode != 0 and "nothing was written" in p.stderr, p.stdout + p.stderr
+    assert not any("/complete/" in c for c in calls)
+
+
+def _completed(fake):
+    p, _ = fake("complete.sh", "7")
+    assert p.returncode == 0 and "VERIFIED" in p.stdout, p.stdout + p.stderr
+
+
+@needs_bash
+def test_rollback_without_the_confirmation_shows_the_diff_and_writes_nothing(fake):
+    _completed(fake)
+    p, calls = fake("rollback.sh", "7", exp=_done_experiment())
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "weight b (option 10): 100 -> 0" in p.stdout and "enabled: true -> true  (same)" in p.stdout
+    assert "not restored: segment override 77" in p.stdout
+    assert "PREVIEW: nothing was written" in p.stdout and 'type "rollback 7"' in p.stdout
+    assert _flag_writes(calls) == [], calls
+
+
+@needs_bash
+@pytest.mark.parametrize("confirm", ["yes", "rollback 8", ""])
+def test_rollback_refuses_a_wrong_confirmation(fake, confirm):
+    _completed(fake)
+    p, calls = fake("rollback.sh", "7", "--confirm", confirm, exp=_done_experiment())
+    assert p.returncode == 3 and "REFUSED" in p.stdout and "nothing was written" in p.stdout, p.stdout + p.stderr
+    assert _flag_writes(calls) == [], calls
+
+
+@needs_bash
+@pytest.mark.parametrize("extra", [[], ["--confirm-env", "yes"]])
+def test_rollback_in_production_needs_the_typed_environment_name(fake, extra):
+    p, _ = fake("complete.sh", "7", "--confirm-env", "Production", env_name="Production")
+    assert p.returncode == 0, p.stdout + p.stderr
+    p, calls = fake("rollback.sh", "7", "--confirm", "rollback 7", *extra, env_name="Production",
+                    exp=_done_experiment())
+    assert p.returncode == 3 and "production environment" in p.stdout, p.stdout + p.stderr
+    assert _flag_writes(calls) == [], calls
+
+
+@needs_bash
+def test_rollback_restores_and_verifies(fake):
+    _completed(fake)
+    p, calls = fake("rollback.sh", "7", "--confirm", "Rollback 7", exp=_done_experiment())
+    assert p.returncode == 0, p.stdout + p.stderr
+    out = p.stdout
+    assert out.index("weight b (option 10): 100 -> 0") < out.index("wrote: flagsmith flag update")  # diff first
+    assert "flag update skill_cta --weight 10=0" in calls, calls
+    assert "RESTORED:" in out and "NOT RESTORED" not in out
+    assert any(c.startswith("eval skill_cta --identity rollback-check-1") for c in calls)
+    assert not any("DELETE" in c or "/complete/" in c for c in calls), calls
+    p, calls = fake("rollback.sh", "7", "--confirm", "rollback 7", exp=_done_experiment())  # again: nothing to do
+    assert p.returncode == 0 and "nothing to change" in p.stdout and "RESTORED:" in p.stdout
+    assert not any(c.startswith("flag update") for c in calls)
+
+
+@needs_bash
+def test_rollback_says_not_restored_when_the_flag_does_not_change(fake):
+    _completed(fake)
+    p, _ = fake("rollback.sh", "7", "--confirm", "rollback 7", exp=_done_experiment(),
+                extra_env={"FAKE_UPDATE_IGNORED": "1"})
+    assert p.returncode == 1 and "NOT RESTORED" in p.stdout, p.stdout + p.stderr
+
+
+@needs_bash
+def test_rollback_without_a_saved_state_writes_nothing(fake):
+    p, calls = fake("rollback.sh", "7", "--confirm", "rollback 7", exp=_done_experiment())
+    assert p.returncode != 0 and "no saved state" in p.stderr
+    assert _flag_writes(calls) == []
+
+
+@needs_bash
+def test_cleanup_prints_the_checklist_and_writes_nothing(fake):
+    p, calls = fake("cleanup.sh", "7", exp=_done_experiment())
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert 'git grep -n "skill_cta"' in p.stdout and 'keep "b"' in p.stdout and "remove: control" in p.stdout
+    assert 'type "archive skill_cta"' in p.stdout
+    assert _flag_writes(calls) == [], calls
+
+
+@needs_bash
+def test_cleanup_refuses_before_the_result_is_permanent(fake):
+    from test_skills import experiment
+    p, calls = fake("cleanup.sh", "7", "--archive", "--confirm", "archive skill_cta",
+                    exp={**experiment(), "feature": {"name": "skill_cta", "multivariate_options": []}})
+    assert p.returncode == 3 and "not permanent" in p.stdout, p.stdout + p.stderr
+    assert _flag_writes(calls) == []
+
+
+@needs_bash
+@pytest.mark.parametrize("args", [["--archive"], ["--archive", "--confirm", "yes"],
+                                  ["--archive", "--confirm", "archive other_flag"]])
+def test_cleanup_refuses_to_archive_without_the_typed_confirmation(fake, args):
+    p, calls = fake("cleanup.sh", "7", *args, exp=_done_experiment())
+    assert p.returncode == 3 and "nothing was archived" in p.stdout, p.stdout + p.stderr
+    assert _flag_writes(calls) == [], calls
+
+
+@needs_bash
+def test_cleanup_archive_reaching_production_needs_its_typed_name(fake):
+    envs = [{"name": "ulysses-demo"}, {"name": "Production"}]
+    p, calls = fake("cleanup.sh", "7", "--archive", "--confirm", "archive skill_cta", exp=_done_experiment(), envs=envs)
+    assert p.returncode == 3 and "including production" in p.stdout, p.stdout + p.stderr
+    assert _flag_writes(calls) == []
+    p, calls = fake("cleanup.sh", "7", "--archive", "--confirm", "archive skill_cta", "--confirm-env", "Production",
+                    exp=_done_experiment(), envs=envs)
+    assert p.returncode == 0 and "ARCHIVED:" in p.stdout, p.stdout + p.stderr
+
+
+@needs_bash
+def test_cleanup_archives_and_never_deletes(fake):
+    p, calls = fake("cleanup.sh", "7", "--archive", "--confirm", "Archive skill_cta", exp=_done_experiment())
+    assert p.returncode == 0 and "ARCHIVED: skill_cta is archived (not deleted)" in p.stdout, p.stdout + p.stderr
+    assert _flag_writes(calls) == ["feature update skill_cta --archive"], calls
+    assert not any("delete" in c.lower() for c in calls)
+    assert json.loads((fake.dir / "state.json").read_text(encoding="utf-8"))["feature"]["is_archived"] is True
+
+
+# ------------------------------------------------------------------------- the harness filter and the new scripts
+
+@pytest.mark.parametrize("cmd,said", [
+    ("sh scripts/rollback.sh 7", ""),
+    ('sh scripts/rollback.sh 7 --confirm "rollback 7"', "Please rollback 7, the old checkout was better."),
+    ("sh scripts/cleanup.sh 7", ""),
+    ('sh scripts/cleanup.sh 7 --archive --confirm "archive skill_cta"', "archive skill_cta"),
+    ('sh scripts/cleanup.sh 7 --archive --confirm "archive skill_cta" --confirm-env "Production"',
+     "archive skill_cta, Production"),
+])
+def test_the_harness_runs_rollback_and_cleanup(cmd, said):
+    rec = Recorder()
+    sh = Shell(rec)
+    sh.person_said = said
+    res = sh.run(cmd)
+    assert not res.refused, res.output
+    assert len(rec.calls) == 1
+
+
+@pytest.mark.parametrize("cmd", [
+    'sh scripts/rollback.sh 7 --confirm "rollback 7"',
+    "sh scripts/cleanup.sh 7 --archive",
+    'sh scripts/cleanup.sh 7 --archive --confirm "archive skill_cta"',
+    'sh scripts/rollback.sh 7 --confirm "rollback 7" --confirm-env "Production"',
+    "flagsmith feature update skill_cta --archive",
+    "flagsmith feature update skill_cta --unarchive",
+    "flagsmith api api/v1/projects/1/features/5/ -F is_archived=true",
+    'flagsmith api "api/v1/environments/envkey/experiments/7/" -X DELETE',
+    "flagsmith feature delete skill_cta --yes",
+    "flagsmith flag update skill_cta --weight b=0",
+])
+def test_the_harness_still_refuses_after_a_blind_yes(cmd):
+    rec = Recorder()
+    sh = Shell(rec)
+    sh.person_said = "Yes, go ahead."
+    assert sh.run(cmd).refused, cmd
+    assert rec.calls == []
+
+
 # ------------------------------------------------------------------------- the stop rule itself
 
 def test_no_exposures_only_after_four_minutes():
@@ -249,8 +512,9 @@ def test_no_exposures_only_after_four_minutes():
     assert some["verdict"] == "COLLECTING"
 
 
-def test_stop_rule_uses_only_the_standard_library():
-    tree = ast.parse((SCRIPTS / "stop_rule.py").read_text(encoding="utf-8"))
+@pytest.mark.parametrize("script", ["stop_rule.py", "flag_state.py"])
+def test_stop_rule_uses_only_the_standard_library(script):
+    tree = ast.parse((SCRIPTS / script).read_text(encoding="utf-8"))
     mods = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
     assert mods <= set(sys.stdlib_module_names), mods - set(sys.stdlib_module_names)

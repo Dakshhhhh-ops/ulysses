@@ -27,14 +27,15 @@ from typing import Callable
 
 Runner = Callable[[list[str], str | None], tuple[int, str, str]]
 
-ALLOWED_HELP = ("only `flagsmith ...`, `python scripts/stop_rule.py ...` and `sh scripts/<setup|start|look|complete>.sh "
+ALLOWED_HELP = ("only `flagsmith ...`, `python scripts/stop_rule.py ...` and "
+                "`sh scripts/<setup|start|look|complete|rollback|cleanup>.sh "
                 "...` may run here, with pipes, "
                 "{ a; b; } groups, ;, &&, NAME=value or NAME=$(...) assignments and here-documents")
 FLAGSMITH = ("flagsmith", "flagsmith.exe")
 PYTHON = ("python", "python3", "py")
 STOP_RULE = "scripts/stop_rule.py"
 SHELLS = ("sh", "bash")
-SCRIPTS = ("setup.sh", "start.sh", "look.sh", "complete.sh")
+SCRIPTS = ("setup.sh", "start.sh", "look.sh", "complete.sh", "rollback.sh", "cleanup.sh")
 # Never from the model: a DELETE (or any method that edits in place), a delete/remove subcommand, or any change to
 # variation weights or allocations. A stand-in owner's blind "yes" once deleted an experiment; these refuse it here.
 WRITE_METHODS_OK = ("GET", "POST")
@@ -47,6 +48,9 @@ BANNED_WORDS = {("init",), ("login",), ("logout",), ("auth", "login"), ("auth", 
                 ("environment", "key"), ("env", "key")}
 BANNED_FLAGS = ("--api-url", "--sdk-api-url", "--config-path", "-c")
 BANNED_IN_ARGS = re.compile(r"api-keys|master-api-keys|/users?/|/auth/", re.I)
+# Archiving (or unarchiving) a flag only goes through scripts/cleanup.sh, with the person's typed "archive <flag>".
+BANNED_ARCHIVE_FLAGS = ("--archive", "--unarchive")
+BANNED_ARCHIVE_BODY = re.compile(r"is_archived", re.I)
 MAX_OUTPUT = 6000
 
 
@@ -350,7 +354,8 @@ def _command_kind(words: list[str]) -> str:
     head = words[0]
     if head in SHELLS:
         if len(words) < 2 or _script_name(words[1]) is None:
-            raise Refused("sh may only run scripts/setup.sh, start.sh, look.sh or complete.sh; " + ALLOWED_HELP)
+            raise Refused("sh may only run scripts/setup.sh, start.sh, look.sh, complete.sh, rollback.sh or "
+                          "cleanup.sh; " + ALLOWED_HELP)
         return "script"
     if _script_name(head):
         return "script"
@@ -386,6 +391,11 @@ def check_flagsmith_args(args: list[str], body: str | None = None) -> None:
     if any(BANNED_IN_BODY.search(x) for x in [*args, body or ""]):
         raise Refused("a body or field that sets allocations, weights or the rollout is not allowed here; create the "
                       "experiment with scripts/setup.sh and end it with scripts/complete.sh")
+    if any(a.split("=")[0] in BANNED_ARCHIVE_FLAGS for a in args) or any(
+            BANNED_ARCHIVE_BODY.search(x) for x in [*args, body or ""]):
+        raise Refused("archiving a flag is not allowed here directly: once the code change has shipped, ask the person "
+                      "to type \"archive <flag>\" and run sh scripts/cleanup.sh <experiment id> --archive --confirm "
+                      "\"<what they typed>\"")
     for banned in BANNED_WORDS:
         if tuple(positional[:len(banned)]) == banned:
             raise Refused(f"`flagsmith {' '.join(banned)}` is not allowed here: the harness holds the credentials "
@@ -490,7 +500,21 @@ class Shell:
         return Result(text_out if text_out.strip() else "(no output)", rc, self._argvs, runs=self._runs)
 
     def _check_confirm(self, argv: list[str]) -> None:
-        """``--confirm-env NAME`` stands for the person typing the environment's name: it must be in their words."""
+        """``--confirm-env NAME`` stands for the person typing the environment's name: it must be in their words.
+
+        ``--confirm PHRASE`` (rollback.sh's "rollback <id>", cleanup.sh's "archive <flag>") likewise, ignoring case.
+        cleanup.sh ``--archive`` needs one; rollback.sh without one only shows the diff.
+        """
+        script = next((_script_name(a) for a in argv[:2] if _script_name(a)), None)
+        if script == "cleanup.sh" and "--archive" in argv and not any(
+                a == "--confirm" or a.startswith("--confirm=") for a in argv):
+            raise Refused("cleanup.sh --archive needs --confirm \"archive <flag>\" typed by the person. Ask them to type it")
+        for i, a in enumerate(argv):
+            val = argv[i + 1] if a == "--confirm" and i + 1 < len(argv) else (
+                a.split("=", 1)[1] if a.startswith("--confirm=") else None)
+            if val is not None and (not val.strip() or val.strip().lower() not in self.person_said.lower()):
+                raise Refused(f"--confirm {val!r} is not in the person's last message: only the person can confirm "
+                              "this. Ask them to type it")
         for i, a in enumerate(argv):
             val = argv[i + 1] if a == "--confirm-env" and i + 1 < len(argv) else (
                 a.split("=", 1)[1] if a.startswith("--confirm-env=") else None)

@@ -165,6 +165,16 @@ The first eight together cost $0.1043; attempt 9 cost $0.0039 (tracked in a sepa
 self-hosted lab, not Flagsmith Cloud. Its smoke check of `setup.sh` left experiment 399
 (`skill_smoke_cta`) created and never started.
 
+## After the rollout: rollback and cleanup (fake CLI only)
+
+The live runs above end at `VERIFIED`. The two steps after it, `rollback.sh` (put the flag back the
+way it was served before `complete.sh`, from the state `complete.sh` saved) and `cleanup.sh` (code-removal
+checklist, then archive the flag), have been tested only against a fake `flagsmith` in
+`tests/test_skill_scripts.py`, not run by a model on the lab. What they can and cannot restore:
+[SKILLS.md](SKILLS.md#finishing-the-job-rollback-and-cleanup). In the harness the stand-in owner's
+"Yes, go ahead." cannot trigger either write: both need a phrase (`rollback <id>`, `archive <flag>`) that
+must appear in the person's own last message.
+
 ## Run it
 
 ```
@@ -179,8 +189,9 @@ git-ignored). It takes the shared lab lock and releases it at the end. Every Ope
 spend guard in `examples/llm_agent/openai_model.py`. The run also stops at 60 model calls (`--max-calls`),
 80 minutes, a $0.30 run budget, or 3 unanswered asks in a row.
 
-`tests/test_skill_scripts.py` runs the four scripts under bash against a fake CLI: a production environment
-needs its typed name, `complete.sh` refuses a HOLD, paths have no `//`, zero exposures stop the look, and a
-blind yes cannot delete or reweight. `tests/test_skill_run.py` covers the shell allowlist (other programs, redirection, credential commands
+`tests/test_skill_scripts.py` runs the six scripts under bash against a fake CLI: a production environment
+needs its typed name, `complete.sh` refuses a HOLD and saves the flag's state first, paths have no `//`, zero
+exposures stop the look, rollback and archive need the person's typed phrase, and a blind yes cannot delete or
+reweight. `tests/test_skill_run.py` covers the shell allowlist (other programs, redirection, credential commands
 and API-key paths are refused before anything runs), key scrubbing, run-state tracking and the token
 accounting, with a fake CLI and a mocked OpenAI transport.

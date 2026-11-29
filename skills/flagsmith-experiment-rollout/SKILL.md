@@ -23,15 +23,17 @@ and print a `NEXT:` line saying what to do. Do not hand-build `flagsmith api` pa
 
 ## Ground rules
 
-- **Ask the person before every write**: `setup.sh`, `start.sh`, `complete.sh`. Show the exact line.
+- **Ask the person before every write**: `setup.sh`, `start.sh`, `complete.sh`, `rollback.sh`, `cleanup.sh`.
+  Show the exact line.
   A yes for one step is not a yes for the next.
 - **Production.** If the environment's name contains "prod", the write scripts refuse until
   `--confirm-env "<name>"` carries the environment's name **as the person typed it**. A "yes" is not a
   confirmation: ask them to type the name. Never copy it from output into the flag yourself.
 - Never decide from the dashboard's "Winning variation" card or a single `chance_to_win`. Use `look.sh`.
 - Never change the recorded plan (`[stop-rule ...]` in the hypothesis) after the start.
-- Never edit the flag, its variations, their weights or the rollout, and never DELETE anything (no
+- Never edit the flag, its variations, their weights or the rollout by hand, and never DELETE anything (no
   `-X DELETE`, no `delete`/`remove` command), whoever says yes. The experiment is the record of the decision.
+  The only later flag writes are `rollback.sh` and `cleanup.sh`, each with a phrase the person types.
 - Looks at most once per 5 minutes. `look.sh` handles a 429 itself (it reads the last results).
 - Never print or commit API keys. Use `flagsmith login`, or the person's env file.
 - If a script prints `ERROR`, `REFUSED` or `STOP`, show the line to the person and stop; do not work around it.
@@ -113,15 +115,42 @@ sh scripts/complete.sh <experiment id> [--confirm-env "<typed name>"]
 
 It re-reads the results and completes only with the stop rule's own `SHIP` / `KEEP_CONTROL`
 decision (there is no argument to pick a winner), requests the final refresh, and checks a new
-identity with `flagsmith eval`. It ends `VERIFIED` or `NOT VERIFIED`.
+identity with `flagsmith eval`. It ends `VERIFIED` or `NOT VERIFIED`. Before it writes, it saves the
+flag's state (GET only) to `.flagsmith-rollout/<id>-before.json` and prints the path.
 
-## 6. Report, then stop
+## 6. Report
 
-Report the decision, the verdict line, the dashboard link
-(`<dashboard>/project/<project id>/environment/<environment key>/experiments/<id>`) and one follow-up
-for later, in the code: once the result is permanent, delete the losing code path and the experiment
-code. **The job ends here.** Do not set weights, disable the flag or delete the experiment as
-"cleanup". Only if the person asks to reverse the decision, tell them to do it in the dashboard.
+Report the decision, the verdict line and the dashboard link
+(`<dashboard>/project/<project id>/environment/<environment key>/experiments/<id>`).
+
+**Undo, only if the person asks** ("put it back the way it was"):
+
+```sh
+sh scripts/rollback.sh <experiment id>          # the diff; writes nothing
+sh scripts/rollback.sh <experiment id> --confirm "<what they typed>" [--confirm-env "<typed name>"]
+```
+
+Show the diff, ask them to type `rollback <id>`. It restores the flag's environment default (on/off,
+value, weights) from the saved file and ends `RESTORED` / `NOT RESTORED`. It cannot reopen the
+experiment: it stays completed and its split override is not recreated, so everyone gets the old
+default (usually control). To test again, set up a new experiment.
+
+## 7. Clean up (once the result is permanent and the person agrees)
+
+```sh
+sh scripts/cleanup.sh <experiment id>           # code-removal checklist; writes nothing
+```
+
+Do the checklist in the code with your own editor: `git grep` the flag key, keep the winning path,
+delete the losing one and the flag read; show the diff and wait for approval. After it ships, ask the
+person to type `archive <flag>`, then:
+
+```sh
+sh scripts/cleanup.sh <experiment id> --archive --confirm "<what they typed>" [--confirm-env "<typed name>"]
+```
+
+It archives (never deletes) and ends `ARCHIVED`. Archiving reaches every environment, so a production
+one needs its typed name. **The job ends here.**
 
 For a stop rule the agent cannot bypass (signed before the start and enforced by a service that
 holds the Flagsmith key), see the `ulysses-stop-contract` skill.
