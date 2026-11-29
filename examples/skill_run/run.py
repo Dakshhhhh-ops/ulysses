@@ -59,9 +59,9 @@ TOOL = {
     "name": "shell",
     "description": ("Run a command in the person's checkout. Only `flagsmith ...` (Flagsmith CLI v2, already "
                     "authenticated and bound to their project and environment), `python scripts/stop_rule.py ...` "
-                    "and the skill's `sh scripts/setup.sh|start.sh|look.sh|complete.sh ...` run, with pipes, "
+                    "and the skill's `sh scripts/setup.sh|start.sh|look.sh|complete.sh|rollback.sh|cleanup.sh ...` run, with pipes, "
                     "{ a; b; }, ;, &&, NAME=value / NAME=$(...) and here-documents. Variables persist between calls. "
-                    "DELETE, weight or allocation changes and anything else are refused."),
+                    "DELETE, weight or allocation changes, archiving outside cleanup.sh and anything else are refused."),
     "input_schema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]},
 }
 

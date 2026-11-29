@@ -5,7 +5,8 @@ the Flagsmith CLI: plan, set up, start, look, decide, roll out, verify, leave no
 
 - [`flagsmith-experiment-rollout`](../skills/flagsmith-experiment-rollout/SKILL.md) works on any
   Flagsmith with Experimentation. It needs only the CLI, a POSIX shell and Python's standard library:
-  each step is one script line (`setup.sh`, `start.sh`, `look.sh`, `complete.sh`) that builds its own API paths.
+  each step is one script line (`setup.sh`, `start.sh`, `look.sh`, `complete.sh`, then `rollback.sh` or
+  `cleanup.sh`) that builds its own API paths.
 - [`ulysses-stop-contract`](../skills/ulysses-stop-contract/SKILL.md) runs the same job under a
   signed Ulysses contract, for when "the agent promised to follow the rule" is not enough.
 
@@ -59,12 +60,36 @@ precision for something an agent can apply with no dependencies.
   (`last_error_at`), is never read as current.
 - A sample-ratio mismatch, which Flagsmith's own `srm_p_value` cannot report for experiments created
   through the API, stops the agent with nothing shipped.
-- After `complete`, the agent checks what an identity is served, and knows the undo:
-  `flagsmith flag update <flag> --weight <key>=0`, or `flagsmith flag disable <flag>`, for use only
-  when the person asks to reverse the decision. Then the job ends; cleanup is a later code change. A
-  live run showed why that line is needed: [SKILL-RUN.md](SKILL-RUN.md).
+- After `complete`, the agent checks what an identity is served. `complete.sh` saved the flag's state
+  first, so the undo and the cleanup are scripts too (next section), each gated on a phrase the person
+  types. A live run showed why a blind yes must not be enough: [SKILL-RUN.md](SKILL-RUN.md).
 - `ulysses-stop-contract` removes the Flagsmith credential from the agent's shell and leaves signing
   and confirming to people; the contract service refuses everything else.
+
+## Finishing the job: rollback and cleanup
+
+Tested against a fake CLI only (`tests/test_skill_scripts.py`); not yet run on a live Flagsmith.
+
+- **Snapshot.** Before `complete.sh` writes, it saves the flag's feature states in the environment
+  (`GET api/v1/features/featurestates/?environment=<id>&feature=<id>`: the environment default and its
+  segment overrides) plus `flagsmith feature get` and `flag get`, to `.flagsmith-rollout/<id>-before.json`
+  (git-ignored). If that read fails, nothing is completed.
+- **`rollback.sh <id>`** prints the diff (now -> before) and writes nothing. With `--confirm "rollback <id>"`
+  typed by the person (and `--confirm-env` in production) it runs one `flagsmith flag update` for what
+  differs, then checks the state again and a new identity with `flagsmith eval`: `RESTORED` or
+  `NOT RESTORED`. It restores the environment default: on/off, value and variation weights. It does not
+  restore the experiment: a completed experiment stays completed, and the experiment's own rollout
+  override (the split), which `complete` removes, is not recreated, so everyone is served the old
+  default, which during an experiment is control. Segment overrides that changed since the snapshot,
+  and identity overrides, are reported or left alone, never written.
+- **`cleanup.sh <id>`** refuses until the experiment is completed with a decision, then prints the
+  code-removal checklist (`git grep` the flag key, keep the kept arm, delete the rest and the flag read).
+  The agent does that in the code with its editor and shows the diff. `--archive --confirm "archive <flag>"`
+  then runs `flagsmith feature update <flag> --archive` (archive, never delete) and checks `is_archived`.
+  The flag is project-wide, so any production environment in the project needs its typed name.
+- The harness filter runs both scripts, checks `--confirm` against the person's last message like
+  `--confirm-env`, refuses `cleanup.sh --archive` without `--confirm`, and refuses `--archive`,
+  `--unarchive` or `is_archived` on any direct `flagsmith` call.
 
 ## Token use
 
@@ -77,6 +102,10 @@ agent needs a field or an endpoint. The measured token count of a live run by
 `gpt-5-mini`, call by call, is in [SKILL-RUN.md](SKILL-RUN.md).
 
 ## What the tests check
+
+`uv run pytest -q tests/test_skill_scripts.py` runs the scripts under bash against a fake CLI: the
+snapshot, rollback's diff, confirmation, production gate and `RESTORED` / `NOT RESTORED`, and cleanup's
+refusals and archive-not-delete, plus the harness filter.
 
 `uv run pytest -q tests/test_skills.py`:
 
