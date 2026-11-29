@@ -314,6 +314,10 @@ def create_app(
     def _locked(request: Request):
         return templates.TemplateResponse(request, "locked.html", {}, status_code=401)
 
+    from . import verify_view  # /verify (the in-browser verifier) and /badge/<contract id>.svg
+
+    verify_view.register(app, svc, granted=_granted, scope_of_contract=_scope_of_contract)
+
     @app.exception_handler(UlyssesError)
     async def _ulysses_error(_: Request, exc: UlyssesError):
         return JSONResponse(exc.to_dict(), status_code=exc.status)

@@ -23,6 +23,7 @@
         <a href="/calibration"{% if nav == "calibration" %} aria-current="page"{% endif %}>Calibration</a>
         <a href="/cost"{% if nav == "cost" %} aria-current="page"{% endif %}>Cost</a>
         <a href="/sirens"{% if nav == "sirens" %} aria-current="page"{% endif %}>Sirens</a>
+        <a href="/verify">Verify</a>
         <a href="/explain" class="nav-new"{% if nav == "explain" %} aria-current="page"{% endif %}>New here?</a>
       </nav>
       {{ data_chip(source if source is defined else none) }}

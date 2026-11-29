@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check a decision - Ulysses</title>
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Re-check a Ulysses decision bundle in your browser: contract hash, signatures, and every look against the signed stop rule. Nothing is uploaded.">
+<style>
+:root {
+  --paper: #F4F2EC; --sheet: #FBFAF7; --ink: #121518; --graphite: #4B525A; --rule: #8C8574; --hairline: #CFCAB9;
+  --contract: #1F4E8C; --win: #1E6B3A; --loss: #A3361F; --amber: #9A4F00; --on-fill: #FFFFFF;
+  --f-ui: "IBM Plex Sans Condensed", "Plex Cond", "Arial Narrow", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", "Plex Mono", ui-monospace, Consolas, Menlo, monospace;
+  --f-doc: "Source Serif 4", "Source Serif", Georgia, serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #101315; --sheet: #171B1E; --ink: #ECE8DE; --graphite: #A7ADB3; --rule: #6B7279; --hairline: #2E3439;
+    --contract: #7FA7E0; --win: #6CC08A; --loss: #EE8A73; --amber: #E7A656; --on-fill: #101315; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #101315; --sheet: #171B1E; --ink: #ECE8DE; --graphite: #A7ADB3; --rule: #6B7279; --hairline: #2E3439;
+  --contract: #7FA7E0; --win: #6CC08A; --loss: #EE8A73; --amber: #E7A656; --on-fill: #101315; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 500 16px/24px var(--f-ui); }
+a { color: var(--contract); text-underline-offset: 3px; }
+.top { border-bottom: 1px solid var(--ink); background: var(--sheet); }
+.top-in, main { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+.top-in { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; padding-top: 12px; padding-bottom: 12px; }
+.brand { font-weight: 600; letter-spacing: .12em; color: var(--ink); text-decoration: none; }
+.brand-sub { color: var(--graphite); }
+.top nav { margin-left: auto; display: flex; gap: 16px; }
+h1 { font: 600 34px/40px var(--f-doc); margin: 32px 0 8px; letter-spacing: -.01em; }
+h2 { font: 600 20px/28px var(--f-ui); margin: 32px 0 8px; text-transform: uppercase; letter-spacing: .08em; }
+h3 { font: 600 16px/24px var(--f-ui); margin: 24px 0 8px; text-transform: uppercase; letter-spacing: .06em; color: var(--graphite); }
+.lede { font: 400 19px/30px var(--f-doc); max-width: 68ch; margin: 0 0 8px; }
+.small { color: var(--graphite); font-size: 14px; line-height: 21px; }
+.mono { font-family: var(--f-mono); font-size: 13.5px; overflow-wrap: anywhere; }
+.sheet { background: var(--sheet); border: 1px solid var(--hairline); padding: 16px; margin: 16px 0; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr; } h1 { font-size: 28px; line-height: 34px; } }
+#drop { border: 2px dashed var(--rule); padding: 20px 16px; text-align: center; background: var(--paper); cursor: pointer; display: block; }
+#drop.over { border-color: var(--contract); background: color-mix(in srgb, var(--contract) 8%, var(--paper)); }
+#drop strong { display: block; font-size: 18px; }
+input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+label { display: block; font-weight: 600; margin: 8px 0 4px; }
+input[type=text], select, textarea { width: 100%; font: 400 14px/20px var(--f-mono); color: var(--ink); background: var(--paper);
+  border: 1px solid var(--rule); padding: 8px; border-radius: 0; }
+textarea { min-height: 64px; resize: vertical; }
+button, .button { font: 600 15px/20px var(--f-ui); letter-spacing: .04em; padding: 8px 14px; border: 1px solid var(--ink);
+  background: var(--ink); color: var(--paper); cursor: pointer; text-decoration: none; display: inline-block; }
+button.ghost, .button.ghost { background: transparent; color: var(--ink); }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, #drop:focus-within { outline: 3px solid var(--contract); outline-offset: 2px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.verdict { border: 2px solid var(--ink); padding: 16px 20px; margin: 16px 0; background: var(--sheet); }
+.verdict.ok { border-color: var(--win); } .verdict.warn { border-color: var(--amber); } .verdict.bad { border-color: var(--loss); }
+.verdict .title { font: 600 30px/36px var(--f-doc); margin: 0; }
+.verdict.ok .title { color: var(--win); } .verdict.warn .title { color: var(--amber); } .verdict.bad .title { color: var(--loss); }
+.verdict .summary { font-family: var(--f-mono); font-size: 14px; margin: 6px 0; overflow-wrap: anywhere; }
+.verdict .plain { font: 400 17px/27px var(--f-doc); margin: 6px 0 0; max-width: 75ch; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.facts dt { color: var(--graphite); } .facts dd { margin: 0; overflow-wrap: anywhere; }
+.table-wrap { overflow-x: auto; }
+table.looks { border-collapse: collapse; width: 100%; font-size: 15px; }
+.looks th, .looks td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+.looks th { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--graphite); }
+.looks td.num { font-family: var(--f-mono); font-size: 14px; }
+.looks tr.fired td { background: color-mix(in srgb, var(--contract) 9%, transparent); font-weight: 600; }
+.pill { display: inline-block; min-width: 3.4em; text-align: center; font: 600 12px/18px var(--f-mono); padding: 0 6px; border: 1px solid; }
+.pill.pass { color: var(--win); } .pill.fail { color: var(--on-fill); background: var(--loss); border-color: var(--loss); } .pill.skip { color: var(--amber); }
+ol.checks { list-style: none; padding: 0; margin: 0; }
+.check { display: grid; grid-template-columns: 4.4em 1fr; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--hairline); font-size: 15px; line-height: 22px; }
+.check .pill { align-self: start; margin-top: 2px; }
+.check-text { overflow-wrap: anywhere; } .check.fail .check-text strong { color: var(--loss); }
+#badge-img svg { max-width: 100%; height: auto; display: block; }
+#status { min-height: 21px; }
+ul.limits { font: 400 16px/25px var(--f-doc); max-width: 75ch; padding-left: 20px; }
+footer { margin: 48px 0 32px; }
+</style>
+</head>
+<body data-served="__SERVED__">
+<header class="top"><div class="top-in">
+  <a class="brand" href="__HOME__">ULYSSES</a><span class="brand-sub">Stop contracts for Flagsmith experiments</span>
+  <nav aria-label="Main">__NAV__</nav>
+</div></header>
+<main id="main">
+  <h1>The rule can't have been changed, and you can check.</h1>
+  <p class="lede">Before an experiment started, two people signed a stop rule: when it may stop, and what happens then. Its fingerprint (a SHA-256 hash) is written on the experiment in Flagsmith. Load the experiment's decision file here and this page re-checks everything itself: that the rule is the one that was signed, that the right people signed it, and that every decision follows from that rule and the numbers Flagsmith returned.</p>
+  <p class="small">Nothing leaves this browser tab. The checks are a second, independent copy of <span class="mono">ulysses verify --bundle</span>, written in JavaScript, and give the same lines and the same result on every committed bundle.</p>
+
+  <div class="grid">
+    <section class="sheet" aria-labelledby="h-load">
+      <h2 id="h-load" style="margin-top:0">1. The decision file</h2>
+      <label id="drop" for="file"><strong>Drop a decision bundle here</strong>
+        <span class="small">or click to choose a <span class="mono">verify-*.json</span> file (from <span class="mono">ulysses export-bundle</span>)</span>
+        <input type="file" id="file" accept=".json,application/json"></label>
+      <div id="examples-row">
+        <label for="example">Or open one of the recorded runs</label>
+        <select id="example"></select>
+      </div>
+    </section>
+    <form class="sheet" id="pins" aria-labelledby="h-pin">
+      <h2 id="h-pin" style="margin-top:0">2. Pin it (optional)</h2>
+      <label for="pin-hash">Contract hash you read on the experiment in Flagsmith</label>
+      <input type="text" id="pin-hash" placeholder="sha256:..." autocomplete="off" spellcheck="false">
+      <label for="pin-keys">Or signers' public keys you got another way, one per line</label>
+      <textarea id="pin-keys" placeholder="maya=ed25519:...&#10;sam=ed25519:..." spellcheck="false"></textarea>
+      <div class="row"><button type="submit">Check again</button><button type="button" class="ghost" id="tamper">Try a tampered copy</button></div>
+    </form>
+  </div>
+
+  <section id="result" hidden aria-live="polite">
+    <p id="status" class="small"></p>
+    <div id="verdict" class="verdict"><p class="title" id="verdict-title"></p><p class="summary" id="verdict-summary"></p><p class="plain" id="verdict-plain"></p></div>
+    <div id="story" class="sheet"></div>
+    <section id="badge" class="sheet" hidden aria-labelledby="h-badge">
+      <h2 id="h-badge" style="margin-top:0">Bound to the mast</h2>
+      <p class="small">A badge for this contract (its hash, the owner who signed it, and the outcome) to paste into a pull request or issue. It states what the file records; the checks above are what back it.</p>
+      <div id="badge-img"></div>
+      <div class="row"><a class="button ghost" id="badge-download" href="#">Download SVG</a></div>
+      <label for="badge-md">Markdown</label>
+      <input type="text" id="badge-md" readonly>
+    </section>
+    <h2>Every check</h2>
+    <ol class="checks" id="checks"></ol>
+    <div class="row"><button type="button" class="ghost" id="copy">Copy as text</button></div>
+    <label for="plain-text" class="small" style="font-weight:500">The same lines as <span class="mono">ulysses verify --bundle</span></label>
+    <textarea id="plain-text" class="mono" readonly rows="6"></textarea>
+  </section>
+
+  <h2>What this page cannot prove</h2>
+  <ul class="limits">
+    <li>That the file is the real experiment's. Anyone can build a file that agrees with itself, using fresh keys. It is pinned only by something from outside it: the hash shown on the experiment in Flagsmith, or keys you got from the signers. Without that, the result says "Consistent, but not pinned".</li>
+    <li>That the numbers are the ones Flagsmith returned at the time. Flagsmith keeps only its latest results. The owner's signed tap covers the numbers the owner saw, so a later edit breaks it; it does not prove what Flagsmith said.</li>
+    <li>Anything read from Flagsmith now. A browser cannot read the experiment with an admin key, so every line about Flagsmith checks the exporter's copy in the file. <span class="mono">ulysses verify --bundle FILE --check-flagsmith</span> reads Flagsmith itself.</li>
+    <li>That a public key belongs to the person named. Paste a key you got from them to bind it.</li>
+  </ul>
+  <footer class="small">Ulysses verifier, browser edition. SHA-256, SHA-512, Ed25519 (used when the browser has no WebCrypto Ed25519), the TOML reader and the boundary integration are written from their published specifications and ship under this project's licence. More: docs/VERIFY.md.</footer>
+</main>
+<script type="application/json" id="examples">__EXAMPLES__</script>
+<script>__CORE__</script>
+<script>__APP__</script>
+</body>
+</html>
