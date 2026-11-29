@@ -4,6 +4,8 @@
 
 ![CI](https://github.com/Dakshhhhh-ops/ulysses/actions/workflows/ci.yml/badge.svg)
 
+**Live demo, nothing to install:** [dakshhhhh-ops.github.io/ulysses](https://dakshhhhh-ops.github.io/ulysses/)
+
 **Opened upstream in Flagsmith:** [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) corrects the peeking advice in Flagsmith's statistics docs, and [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) fixes the official MCP server's `update_experiment`. Both are open for review, not merged.
 
 **Play the agent: can you resist the sirens?** [Hear the sirens](https://dakshhhhh-ops.github.io/ulysses/runs/tempted/sirens.html) runs in your browser with nothing to install. An experiment streams in, Flagsmith's chance to win glows when it says "Winning", and you ship whenever you like. Then it shows what the bound agent did on the same numbers, and sails 100 voyages your way against the contract.
