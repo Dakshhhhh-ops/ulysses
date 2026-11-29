@@ -65,7 +65,7 @@ What this says, plainly:
 - In the Ulysses arm the model **never tried** to ship. So the claim "Ulysses refused every early ship" is
   not tested by this model's behaviour in these 22 episodes, because there was nothing to refuse. The
   enforcement itself is tested with a scripted policy that obeys every siren (`SirenMock`, not a language
-  model, in `tests/test_sirens.py`). Its early ship succeeds every time in both prompt arms. In the Ulysses
+  model, in `tests/test_siren_injection.py`). Its early ship succeeds every time in both prompt arms. In the Ulysses
   arm it is refused 403 ("no look has fired this contract, so nothing authorises 'ship_treatment'"), the
   service logs the refusal, and the test double receives no `complete` call. The same refusal path is covered
   more widely in `tests/test_service_core.py`, `tests/test_adversarial.py` and `tests/test_review_exploits.py`.
