@@ -51,11 +51,12 @@ def tools(world):
     return call, server, svc, fs
 
 
-def test_five_action_tools_and_one_read_tool(tools):
+def test_five_action_tools_and_two_read_tools(tools):
     _, server, _, _ = tools
     listed = anyio.run(server.list_tools)
     names = sorted(t.name for t in listed)
-    assert names == ["execute", "look", "read_experiment", "request_amendment", "sign_contract", "start_under_contract"]
+    assert names == ["check_winner", "execute", "look", "read_experiment", "request_amendment", "sign_contract",
+                     "start_under_contract"]
     sign = next(t for t in listed if t.name == "sign_contract")
     # The agent does not choose how strict the rule is.
     assert not {"alpha", "looks", "identities_per_arm", "power"} & set((getattr(sign, "input_schema", None) or sign.inputSchema)["properties"])
@@ -178,6 +179,7 @@ def test_every_tool_carries_mcp_annotations(tools):
         "start_under_contract": (False, False, False, True),
         "look": (False, False, False, True),
         "request_amendment": (False, False, True, False),
+        "check_winner": (True, False, True, False),
     }
     assert set(listed) == set(want)
     for name, (ro, de, idem, ow) in want.items():

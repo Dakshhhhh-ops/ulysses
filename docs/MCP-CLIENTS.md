@@ -4,7 +4,7 @@ Any MCP client can be the agent. It gets two settings and nothing else: the cont
 
 The token is the `ULYSSES_AGENT_TOKEN` line in the `.env` that `ulysses init` wrote. Paste it in place of `<ULYSSES_AGENT_TOKEN from .env>`. Replace `/path/to/ulysses` with the folder you cloned. Start the service first with `uv run ulysses serve`.
 
-The client then sees six tools: `sign_contract`, `start_under_contract`, `look`, `execute`, `request_amendment` and the read-only `read_experiment`.
+The client then sees seven tools: `sign_contract`, `start_under_contract`, `look`, `execute`, `request_amendment`, the read-only `read_experiment`, and the read-only `check_winner` (no contract needed; it computes on the numbers passed to it and reaches nothing, see [CHECK.md](CHECK.md)).
 
 ## Claude Desktop
 

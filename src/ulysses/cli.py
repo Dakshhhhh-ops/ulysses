@@ -767,6 +767,97 @@ def _flagsmith_gateway():
     return RestFlagsmith(os.environ.get("FLAGSMITH_API_URL", "http://localhost:8000"), key)
 
 
+class _GetOnly(httpx.HTTPTransport):
+    """`ulysses check` reaches Flagsmith through this: any request but GET is refused before it is sent."""
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        if request.method != "GET":
+            raise RuntimeError(f"ulysses check sends GET requests only (refused {request.method} {request.url.path})")
+        return super().handle_request(request)
+
+
+def _check_key() -> str:
+    for name in ("FLAGSMITH_API_KEY", "FLAGSMITH_ADMIN_KEY", "FLAGSMITH_API_TOKEN"):
+        if os.environ.get(name):
+            return os.environ[name]
+    return ""
+
+
+def print_check(r, show=None) -> None:
+    """The check report on the console. Every name in it came from Flagsmith, so it is escaped."""
+    from rich.markup import escape
+
+    show = show or console
+    e = r.experiment
+    show.print(f"[bold]Experiment {e.get('id')}[/] {escape(str(e.get('name', '')))} ({escape(str(e.get('status', '')))}), "
+               f"flag {escape(str(e.get('flag', '')))}, primary metric {escape(str(r.metric))}")
+    if r.planned_per_arm is not None:
+        show.print(f"Planned size: {r.planned_per_arm} identities per arm, {escape(str(r.planned_from))}")
+    t = Table("treatment", "Flagsmith chance to win", "Flagsmith says", "identities (control / treatment)",
+              "of planned", "a stop rule needs", "verdict")
+    colour = {"winning_too_early": "red", "trustworthy": "green", "not_winning": "dim", "no_result": "dim",
+              "no_verdict": "yellow"}
+    words = {"winning_too_early": "too early", "trustworthy": "trustworthy", "not_winning": "not winning",
+             "no_result": "no result", "no_verdict": "no verdict"}
+    from .check import _pct
+
+    for a in r.arms:
+        says = "Winning" if a.flagsmith_winning else ("collecting data" if a.chance_to_win is None else "-")
+        need = ("-" if a.fraction is None else "no stop possible" if a.boundary_chance is None
+                else _pct(a.boundary_chance))
+        t.add_row(escape(a.arm), "n/a" if a.chance_to_win is None else f"{a.chance_to_win * 100:.2f}%", says,
+                  f"{a.identities_control} / {a.identities_treatment}",
+                  "-" if a.fraction is None else f"{a.fraction * 100:.0f}%", need,
+                  f"[{colour[a.verdict]}]{words[a.verdict]}[/]")
+    show.print(t)
+    for a in r.arms:
+        show.print(f"[{colour[a.verdict]}]{escape(a.arm)}[/]: {escape(a.message)}")
+    if r.guardrails:
+        show.print("[bold]Guardrails[/]")
+        for g in r.guardrails:
+            c = {"breach": "red", "pass": "green"}.get(g.state, "dim")
+            show.print(f"  [{c}]{g.state}[/] {escape(g.message)}")
+    for n in r.notes:
+        show.print(f"[yellow]note[/] {escape(n)}")
+    show.print(f"[bold]{escape(r.summary)}[/] (exit {r.exit_code})")
+    show.print(f"[dim]{escape(r.convention)}[/]")
+    show.print(f"[dim]{escape(r.binding)}[/]")
+    show.print(f"[dim]{escape(r.read_only)}[/]")
+
+
+def cmd_check(a) -> None:
+    from .check import check
+    from .flagsmith.gateway import FlagsmithError
+    from .flagsmith.rest import RestFlagsmith
+
+    _env()
+    url = a.flagsmith_url or os.environ.get("FLAGSMITH_API_URL") or "https://api.flagsmith.com"
+    environment = a.environment or os.environ.get("FLAGSMITH_ENVIRONMENT", "")
+    if not environment:
+        fail("which environment? Flagsmith keeps experiments per environment",
+             "pass --environment <environment key>, or set FLAGSMITH_ENVIRONMENT")
+    key = _check_key()
+    if not key:
+        fail("no Flagsmith key: set FLAGSMITH_API_KEY (an organisation API key; Flagsmith's experiment "
+             "endpoints need one with admin rights)", "ulysses check only reads; it never writes with the key")
+    if a.planned_per_arm is not None and a.min_lift is not None:
+        fail("give --planned-per-arm or --min-lift, not both")
+    fs = RestFlagsmith(url, key, auth_scheme=a.auth_scheme, transport=_GetOnly())
+    try:
+        report = check(fs, environment, a.experiment, planned_per_arm=a.planned_per_arm, min_lift=a.min_lift,
+                       power=a.power, looks=a.looks, alpha=a.alpha, metric=a.metric)
+    except FlagsmithError as exc:
+        fail(f"could not read experiment {a.experiment} from Flagsmith: {exc}",
+             "check --flagsmith-url, --environment and the key")
+    except ValueError as exc:
+        fail(str(exc))
+    if a.json:
+        print(json.dumps(report.to_dict(), indent=2, sort_keys=True, default=str))
+    else:
+        print_check(report)
+    sys.exit(report.exit_code)
+
+
 def _build_bundle(a) -> dict:
     from . import verify as vf
     from .flagsmith.gateway import FlagsmithError
@@ -1013,6 +1104,31 @@ def build_parser() -> argparse.ArgumentParser:
                    help="export without Flagsmith's final state (for example the instance is gone); the reason is "
                         "written into the bundle and `verify` marks those checks SKIP")
     s.set_defaults(fn=cmd_export_bundle)
+
+    s = sub.add_parser("check", help="read only: can you trust Flagsmith's Winning yet? (no signing, no contract, no service)",
+                       description="Read an experiment's latest results from Flagsmith (GET only) and set each "
+                                   "treatment's chance to win against the boundary a default Ulysses contract "
+                                   "would need at this size. Exit 0: no treatment is Winning too early; 3: "
+                                   "Flagsmith says Winning but the boundary is not crossed; 4: a guardrail "
+                                   "breach; 5: Winning but no planned size, so no verdict; 1: error. "
+                                   "Key: FLAGSMITH_API_KEY (or FLAGSMITH_ADMIN_KEY).")
+    s.add_argument("--flagsmith-url", help="default FLAGSMITH_API_URL, else https://api.flagsmith.com")
+    s.add_argument("--environment", help="environment key (default FLAGSMITH_ENVIRONMENT)")
+    s.add_argument("--experiment", type=int, required=True, help="Flagsmith experiment id")
+    s.add_argument("--planned-per-arm", type=int, help="identities per arm the experiment was meant to reach")
+    s.add_argument("--min-lift", type=float,
+                   help="instead of --planned-per-arm: the smallest relative lift that matters (e.g. 0.1); the "
+                        "planned size is sized from control's baseline as `ulysses horizon` does")
+    s.add_argument("--power", type=float, default=0.8, help="with --min-lift (default 0.8)")
+    s.add_argument("--looks", type=int, default=1,
+                   help="how many times the results have been read and could have been acted on, this read "
+                        "included (default 1, the most lenient boundary)")
+    s.add_argument("--alpha", type=float, default=0.05, help="two-sided level of the stop rule (default 0.05)")
+    s.add_argument("--metric", help="primary metric name (default: the first goal metric attached)")
+    s.add_argument("--auth-scheme", default="Api-Key", choices=["Api-Key", "Token"],
+                   help="Api-Key for an organisation API key (default), Token for a user token")
+    s.add_argument("--json", action="store_true", help="print the report as JSON")
+    s.set_defaults(fn=cmd_check)
 
     s = sub.add_parser("boundary", help="print the O'Brien-Fleming boundary table")
     s.add_argument("--looks", type=int, default=12)
