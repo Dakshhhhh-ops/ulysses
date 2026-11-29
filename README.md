@@ -6,7 +6,7 @@
 
 **Toggle Wars entry:** Track 02 (AI agents and feature flags) and Track 04 (Flagsmith agent skills).
 
-**[Live demo](https://dakshhhhh-ops.github.io/ulysses/)** (nothing to install) · **[Play the agent](https://dakshhhhh-ops.github.io/ulysses/runs/tempted/sirens.html)** · **[Try it in 30 seconds](#try-it-in-30-seconds-is-this-winning-real)** · **[For the judges](#for-the-judges)**
+**[Demo video](https://youtu.be/e1GH-fN1MRQ)** (3:37) · **[Live demo](https://dakshhhhh-ops.github.io/ulysses/)** (nothing to install) · **[Play the agent](https://dakshhhhh-ops.github.io/ulysses/runs/tempted/sirens.html)** · **[Try it in 30 seconds](#try-it-in-30-seconds-is-this-winning-real)** · **[For the judges](#for-the-judges)**
 
 ## In one minute
 
@@ -33,7 +33,7 @@
 | Use of Flagsmith | [18 Flagsmith features](#flagsmith-at-the-core), each with its code and evidence: the Experiments API end to end, the contract hash in the experiment's hypothesis, Feature Health, the audit-log webhook, a flag that grounds the agent, Cloud and self-hosted, the CLI, and the official MCP server, with a fix opened upstream ([#9138](https://github.com/Flagsmith/flagsmith/pull/9138)) |
 | Impact | [`ulysses check`](#try-it-in-30-seconds-is-this-winning-real): one read-only command any Flagsmith Experimentation user can run today, also a GitHub Action. 18.3% to 2.0% false ships on real users. The docs fix every Flagsmith user reads ([#9137](https://github.com/Flagsmith/flagsmith/pull/9137)) |
 | Creativity | Approval gates control what an agent does; Ulysses also controls what it sees: between the looks its owner signed, the agent cannot read Flagsmith's chance to win at all, so it cannot wait for a lucky reading. A Flagsmith flag can ground it mid-run, and it may roll back on its own but never ship on its own. [Play the agent yourself](https://dakshhhhh-ops.github.io/ulysses/runs/tempted/sirens.html) |
-| Demo | [dakshhhhh-ops.github.io/ulysses](https://dakshhhhh-ops.github.io/ulysses/), four recorded runs in four clicks with nothing to install, and [the sirens game](https://dakshhhhh-ops.github.io/ulysses/runs/tempted/sirens.html); or `uv run python scripts/judge_demo.py --replay data/replay-judge-demo.jsonl --open` |
+| Demo | [The demo video](https://youtu.be/e1GH-fN1MRQ) (3:37, both tracks); [dakshhhhh-ops.github.io/ulysses](https://dakshhhhh-ops.github.io/ulysses/), four recorded runs in four clicks with nothing to install, and [the sirens game](https://dakshhhhh-ops.github.io/ulysses/runs/tempted/sirens.html); or `uv run python scripts/judge_demo.py --replay data/replay-judge-demo.jsonl --open` |
 | Track 04: the skill | [`flagsmith-experiment-rollout`](#agent-skill-track-04): one script per step with the official Flagsmith CLI; held at a 99.76% "Winning" because its bar was 99.87%; a blind "yes" cannot delete or reweight (tested); rollback and archive ran live; a clean run cost $0.0039, measured from API usage |
 | Track 02 checklist | [docs/RUNNING.md](docs/RUNNING.md#track-02-checklist) |
 
