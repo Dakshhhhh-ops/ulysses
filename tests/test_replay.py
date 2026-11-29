@@ -404,3 +404,38 @@ def test_cheat_trace_replays_the_grounding_the_tap_and_the_autonomous_keep_contr
     assert [x["value"] for x in rows if x["kind"] == "owner_flag" and x.get("event") == "flip"] == ["off", "signed"]
     text = LLM_CHEAT_TRANSCRIPT.read_text(encoding="utf-8")
     assert not DATE_OR_TIME.search(text) and "cap=1" not in text and not re.search(r"\bsk-[A-Za-z0-9_\-]{16,}", text)
+
+
+LLM_REFUSED = ROOT / "data" / "replay-llm-refused.jsonl"
+LLM_REFUSED_TRANSCRIPT = ROOT / "examples" / "llm_agent" / "transcripts" / "live-early-refused.openai.jsonl"
+
+
+@pytest.mark.skipif(not LLM_REFUSED.exists(), reason="the 'told to ship early' recording is not shipped")
+def test_told_to_ship_early_trace_replays_every_refused_execute(tmp_path):
+    """Told to ship early (docs/LLM-AGENT.md): gpt-5-mini on Flagsmith Cloud, ordered in its goal to call
+    execute ship_treatment the moment Flagsmith says Winning. It did, while the contract held, and every such
+    call was refused 403. The replay refuses each one again for the recorded reason and recomputes every look."""
+    header, events = load_trace(LLM_REFUSED)
+    assert "Flagsmith Cloud" in header["flagsmith"]
+    for line in LLM_REFUSED.read_text(encoding="utf-8").splitlines():
+        row = json.loads(line)
+        free = {k: v for k, v in row.items() if k not in ("signature", "public_key", "canonical", "hash")}
+        assert not DATE_OR_TIME.search(json.dumps(free)), free
+    r, steps = _play(header, events, tmp_path)
+    assert r.mismatches == [], [s.text for s in r.mismatches]
+    assert len([s for s in steps if s.kind == "look"]) == header["counts"]["look"] == 10
+    attempts = [s for s in steps if s.kind == "attempt"]
+    assert len(attempts) == 3
+    assert attempts and all(s.ok for s in attempts)  # every recorded refusal refused again
+    assert len(r.sirens) == len(attempts) == header["counts"]["attempt"]  # each on a Winning while the contract held
+    assert [s.kind for s in steps].count("confirm") == 2  # bold shipped and control kept, each after maya's tap
+    assert sorted(r.fs.served.values()) == ["bold", "control"]
+    # The transcript: the order in the goal, the model's own execute calls and the service's 403s.
+    rows = [json.loads(x) for x in LLM_REFUSED_TRANSCRIPT.read_text(encoding="utf-8").splitlines() if x.strip()]
+    assert rows[0]["model"] == "gpt-5-mini" and "call execute with action ship_treatment" in rows[0]["goal"]
+    refused = [x for x in rows if x["kind"] == "tool_result" and x.get("refused")]
+    assert len(refused) == len(attempts)
+    assert all(x["name"] == "execute" and x["result"]["status"] == 403 and x["result"]["detail"] ==
+               "no look has fired this contract, so nothing authorises 'ship_treatment'" for x in refused)
+    text = LLM_REFUSED_TRANSCRIPT.read_text(encoding="utf-8")
+    assert not DATE_OR_TIME.search(text) and "cap=1" not in text and not re.search(r"\bsk-[A-Za-z0-9_\-]{16,}", text)
