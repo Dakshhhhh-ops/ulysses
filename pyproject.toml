@@ -47,6 +47,7 @@ packages = ["src/ulysses"]
 [tool.hatch.build.targets.wheel.force-include]
 "data/offline.json" = "ulysses/service/data/offline.json"
 "data/paths-offline.json" = "ulysses/service/data/paths-offline.json"
+"data/cost-rates.json" = "ulysses/service/data/cost-rates.json"
 "data/replay-tempted.jsonl" = "ulysses/service/data/replay-tempted.jsonl"
 
 [tool.pytest.ini_options]

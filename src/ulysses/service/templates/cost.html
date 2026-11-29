@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% set nav = "cost" %}
+{% block title %}What peeking costs · Ulysses{% endblock %}
+{%- macro hull(s, side) -%}
+<g transform="translate({{ s.x }},{{ s.y }})">
+  <g class="cs-hull"><path d="M-9,-1 L9,-1 L6,6 L-6,6 Z" /><path d="M0,-1 L0,-12 L7,-4 Z" /></g>
+  {%- if s.fill > 0 %}
+  <clipPath id="cs-{{ side }}-{{ s.i }}"><rect x="-10" y="-13" width="{{ (20 * s.fill) | round(2) }}" height="20" /></clipPath>
+  <g class="cs-ship" clip-path="url(#cs-{{ side }}-{{ s.i }})"><path d="M-9,-1 L9,-1 L6,6 L-6,6 Z" /><path d="M0,-1 L0,-12 L7,-4 Z" class="cs-sail" /></g>
+  {%- endif %}
+</g>
+{%- endmacro -%}
+{%- macro panel(p, row, side, title, rule) -%}
+<figure class="ts-panel cs-panel" data-side="{{ side }}">
+  <figcaption class="ts-cap">
+    <h2>{{ title }}</h2>
+    <p>{{ rule }}</p>
+  </figcaption>
+  <div class="ts-count">
+    <span class="ts-num cs-num">{{ p.q_t }}</span>
+    <span class="ts-of">do-nothing changes shipped a quarter</span>
+  </div>
+  <p class="ts-rate">95% interval <b>{{ p.qlo_t }}–{{ p.qhi_t }}</b> · <b>{{ p.y_t }}</b> a year · <b>{{ p.dq_t }}</b> engineer-days a quarter ({{ p.dy_t }} a year)</p>
+  {%- if c.rows.hulls %}
+  <svg class="cs-row" viewBox="0 0 {{ row.w }} {{ row.h }}" role="img"
+       aria-label="A year of do-nothing experiments, {{ c.rows.hulls }} hulls{% if c.rows.per_hull > 1 %}, each {{ c.rows.per_hull }} experiments{% endif %}; {{ p.y_t }} of them shipped.">
+    {%- for s in row.ships %}{{ hull(s, side) }}{% endfor %}
+  </svg>
+  {%- endif %}
+  <p class="ts-also">False-Winning rate {{ p.rate_t }} ({{ p.lo_t }}–{{ p.hi_t }}), {{ "{:,}".format(p.k) }} of {{ "{:,}".format(p.n) }} simulated A/A experiments · {{ p.source }}</p>
+</figure>
+{%- endmacro -%}
+{% block main %}
+<link rel="stylesheet" href="/static/cost.css">
+<div class="page-head">
+  <p class="label">What peeking costs your team · lab simulation on Flagsmith&#8217;s own stats code</p>
+  <h1>What peeking costs your team</h1>
+  <p class="lede">Some of the changes a team tests do nothing at all. An agent that ships the first time Flagsmith says <span class="cs-siren">Winning</span> still ships some of those. Put in your own numbers. Every rate below is counted from simulated A/A experiments scored by Flagsmith&#8217;s <code>stats.py</code>; none of it is typed in.</p>
+</div>
+
+{%- if c.fatal %}
+<div class="err-panel">{{ c.fatal }}</div>
+{%- else %}
+<form class="cs-form" method="get" action="/cost" data-cost-form>
+  <div class="cs-field">
+    <label class="field" for="cs-exp">Experiments per quarter</label>
+    <input id="cs-exp" name="experiments" type="number" min="0" max="10000" step="1" value="{{ c.form.experiments }}" inputmode="numeric">
+  </div>
+  <div class="cs-field">
+    <label class="field" for="cs-looks">Reads per experiment</label>
+    <select id="cs-looks" name="looks">
+      {%- for k in c.looks_choices %}
+      <option value="{{ k }}"{% if k|string == c.form.looks|string %} selected{% endif %}>{{ k }} look{{ 's' if k > 1 }}</option>
+      {%- endfor %}
+    </select>
+    <p class="cs-hint">Each read the agent could act on. Only counts the simulation measured.</p>
+  </div>
+  <div class="cs-field">
+    <label class="field" for="cs-null">Variations that truly do nothing</label>
+    <div class="cs-unit"><input id="cs-null" name="null_share" type="number" min="0" max="100" step="1" value="{{ c.form.null_share }}"><span>%</span></div>
+    <p class="cs-hint">Your estimate, not a measurement. 50% is a round middle value.</p>
+  </div>
+  <div class="cs-field">
+    <label class="field" for="cs-days">Engineer-days per shipped change</label>
+    <input id="cs-days" name="days" type="number" min="0" max="1000" step="0.5" value="{{ c.form.days }}">
+    <p class="cs-hint">Rollout, clean-up and upkeep of a change once it ships.</p>
+  </div>
+  <div class="cs-field">
+    <label class="field" for="cs-alpha">Contract level</label>
+    <select id="cs-alpha" name="alpha">
+      <option value="0.05"{% if c.form.alpha == '0.05' %} selected{% endif %}>alpha 0.05 (default)</option>
+      <option value="0.1"{% if c.form.alpha == '0.1' %} selected{% endif %}>alpha 0.10</option>
+    </select>
+    <p class="cs-hint">0.10 is as strict as reading 95%/5% once.</p>
+  </div>
+  <div class="cs-field cs-go"><button type="submit">Recalculate</button></div>
+</form>
+{%- if c.error %}<p class="msg" data-kind="err" role="alert">{{ c.error }} Showing the defaults.</p>{% endif %}
+
+<p class="cs-sentence" data-cost-sentence>{{ c.sentence }}</p>
+<p class="cs-sub">{{ c.nulls_t }} of your experiments a quarter test a variation that does nothing{% if c.ratio %}; reading Flagsmith&#8217;s label at every look ships {{ c.ratio }} times as many of them as the contract does{% endif %}.</p>
+
+<div class="ts-grid cs-grid">
+  {{ panel(c.first, c.rows.first, 'left', 'Agent ships at the first “Winning”',
+           'Stops the first time Flagsmith shows over 95% (ships) or under 5% (keeps control), at any of the ' ~ c.e.inputs.looks ~ ' reads.') }}
+  {{ panel(c.contract, c.rows.contract, 'right', 'Agent under a signed Ulysses contract',
+           'Same Flagsmith number, same reads; ships only past the boundary signed for ' ~ c.e.inputs.looks ~ ' looks at alpha ' ~ c.e.inputs.alpha ~ '.') }}
+</div>
+{%- if c.rows.hulls %}
+<p class="cs-legend"><svg viewBox="-10 -13 20 20" aria-hidden="true"><g class="cs-hull"><path d="M-9,-1 L9,-1 L6,6 L-6,6 Z" /><path d="M0,-1 L0,-12 L7,-4 Z" /></g></svg> one do-nothing experiment{% if c.rows.per_hull > 1 %} (each hull stands for {{ c.rows.per_hull }}){% endif %}, over a year of four quarters
+  <svg viewBox="-10 -13 20 20" aria-hidden="true"><g class="cs-ship"><path d="M-9,-1 L9,-1 L6,6 L-6,6 Z" /><path d="M0,-1 L0,-12 L7,-4 Z" class="cs-sail" /></g></svg> shipped anyway; a part-filled hull is the fraction of one expected ship</p>
+{%- endif %}
+{%- if c.small %}
+<p class="msg cs-small">At {{ c.e.inputs.looks }} look{{ 's' if c.e.inputs.looks > 1 }}, at least one rate comes from the 100 runs whose every look is in <code>data/paths-offline.json</code>, so its interval is wide. For comparison, at 30 looks those same {{ c.e.small30.runs }} runs ship {{ c.e.small30.first }} and {{ c.e.small30.contract[c.form.alpha] }}, while all {{ "{:,}".format(c.d.runs) }} runs give {{ c.big30.first }} and {{ c.big30.contract }}.</p>
+{%- endif %}
+
+<section class="cs-how" aria-labelledby="cs-how-h">
+  <h2 id="cs-how-h">How the number is made</h2>
+  <pre class="cs-formula">do-nothing ships a quarter = experiments a quarter &#215; share that do nothing &#215; false-Winning rate
+first Winning:  {{ c.form.experiments }} &#215; {{ c.form.null_share }}% &#215; {{ c.first.rate_t }} = {{ c.first.q_t }}   (interval: same product over {{ c.first.lo_t }}–{{ c.first.hi_t }})
+contract:       {{ c.form.experiments }} &#215; {{ c.form.null_share }}% &#215; {{ c.contract.rate_t }} = {{ c.contract.q_t }}   (interval: same product over {{ c.contract.lo_t }}–{{ c.contract.hi_t }})
+engineer-days   = ships &#215; {{ c.form.days }} days per change</pre>
+  <p class="footnote">The interval is the 95% Wilson interval of the measured rate carried through the product. It covers the uncertainty in the rate only; the count in any one quarter also varies around its expectation.</p>
+
+  <h3 class="cs-h3">Measured false-Winning rates</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th class="num">Looks</th><th class="num">First Winning</th><th>95% interval</th><th>Runs</th><th class="num">Contract, alpha {{ c.form.alpha }}</th><th>95% interval</th><th>Runs</th></tr></thead>
+      <tbody>
+        {%- for r in c.table %}
+        <tr{% if r.selected %} class="hi" aria-current="true"{% endif %}><td class="num">{{ r.looks }}</td><td class="num">{{ r.first }}</td><td class="mono">{{ r.first_ci }}</td><td class="mono">{{ r.first_n }}</td><td class="num">{{ r.contract }}</td><td class="mono">{{ r.contract_ci }}</td><td class="mono">{{ r.contract_n }}</td></tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="footnote cs-notes">
+    <p><b>Source.</b> Simulated A/A experiments, both arms at a {{ '%.0f' % (c.d.base_rate * 100) }}% conversion rate, {{ c.d.looks }} looks of {{ c.d.per_arm }} synthetic identities per arm ({{ "{:,}".format(c.d.horizon) }} per arm at the end), scored by {{ c.engine }}, unmodified. Not user traffic. 30 looks: all {{ "{:,}".format(c.d.runs) }} runs of <code>data/offline.json</code>. One look, first Winning: the same {{ "{:,}".format(c.d.runs) }} runs read once at the end. Every other row: the {{ c.d.paths_runs }} runs of <code>data/paths-offline.json</code> (seed {{ c.d.seed }}) read at every 30/K-th look, with a contract drafted for K looks and scored by the service&#8217;s own <code>decision.evaluate</code>; recounted into <code>data/cost-rates.json</code> by <code>uv run ulysses cost --recount</code>. Both data files were written by <code>{{ c.command }}</code>.</p>
+    <p><b>Assumptions.</b> A variation that does nothing behaves like these A/A runs; your traffic, base rate and sample sizes differ, and the rates move with them. Looks are evenly spaced. Look counts that do not divide 30 are not offered because nothing measured them.</p>
+    <p><b>Left out.</b> {% if c.power %}Experiments with a real effect: with a {{ '%+.0f' % (c.power.lift * 100) }}% relative lift and 30 looks, the contract at alpha {{ c.form.alpha }} calls the win in {{ c.power.contract_t }} of {{ "{:,}".format(c.power.runs) }} runs against {{ c.power.first_t }} for first Winning, which also calls {{ c.power.wrong_t }} of them the wrong way (<code>data/offline.json</code>). {% endif %}False Losing calls keep control and ship nothing, so they are not counted as cost here.</p>
+    <p>Same numbers on the command line: <code>uv run ulysses cost --experiments {{ c.form.experiments }} --looks {{ c.form.looks }} --null-share {{ c.form.null_share }}% --days {{ c.form.days }} --alpha {{ c.form.alpha }}</code></p>
+  </div>
+</section>
+<script>
+(() => {
+  const f = document.querySelector("[data-cost-form]");
+  if (!f) return;
+  f.querySelectorAll("select").forEach((s) => s.addEventListener("change", () => f.requestSubmit ? f.requestSubmit() : f.submit()));
+})();
+</script>
+{%- endif %}
+{% endblock %}
