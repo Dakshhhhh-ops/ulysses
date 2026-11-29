@@ -1,0 +1,109 @@
+/* /sirens: "Hear the sirens". Uses the tokens and Two Ships styles from ulysses.css. */
+.sr .page-head h1 { font-size: 36px; line-height: 42px; }
+.sr-play { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s-4); align-items: stretch; }
+.sr-stage { position: relative; min-height: 420px; background: var(--paper); border: 1px solid var(--rule); overflow: hidden;
+  transition: box-shadow 400ms var(--e-out), border-color 400ms var(--e-out); }
+.sr-sea, .sr-sea canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sr-stage.sr-singing, .sr-panel.sr-singing { border-color: var(--flagsmith); box-shadow: 0 0 0 1px var(--flagsmith), 0 0 34px rgb(104 55 252 / .35); }
+.sr-siren-tag { position: absolute; top: 14px; left: 50%; transform: translate(-50%, -6px); margin: 0; opacity: 0;
+  font: 600 15px/1 var(--f-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--on-fill); background: var(--flagsmith);
+  padding: 7px 14px; border-radius: 2px; transition: opacity 300ms var(--e-out), transform 300ms var(--e-out); pointer-events: none; }
+.sr-siren-tag.on { opacity: 1; transform: translate(-50%, 0); }
+
+.sr-panel { background: var(--sheet); border: 1px solid var(--rule); border-top: 3px solid var(--flagsmith); padding: var(--s-4);
+  display: grid; gap: var(--s-3); align-content: start; transition: box-shadow 400ms var(--e-out); }
+.sr-panel-head b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.sr-fs { color: var(--flagsmith); }
+.sr-chance { display: grid; gap: 2px; }
+.sr-chance-num { font: 500 54px/56px var(--f-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.sr-singing .sr-chance-num { color: var(--flagsmith); }
+.sr-chance-lab { font: 500 14px/18px var(--f-ui); color: var(--graphite); }
+.sr-state { margin: 0; font: 600 16px/1 var(--f-ui); letter-spacing: .06em; text-transform: uppercase; padding: 8px 10px;
+  border: 1px solid var(--hairline); color: var(--graphite); justify-self: start; }
+.sr-state[data-tone="win"] { color: var(--on-fill); background: var(--flagsmith); border-color: var(--flagsmith); }
+.sr-state[data-tone="lose"] { color: var(--ink); border-color: var(--rule); }
+.sr-state[data-tone="wait"] { background: var(--hatch); }
+.sr-state[data-tone="shipped"] { color: var(--on-fill); background: var(--loss); border-color: var(--loss); }
+.sr-counts { width: 100%; border-collapse: collapse; font: 400 14px/20px var(--f-ui); }
+.sr-counts th, .sr-counts td { text-align: right; padding: 3px 0; border-bottom: 1px solid var(--hairline); }
+.sr-counts th[scope="row"] { text-align: left; font-weight: 500; }
+.sr-counts thead th { font-weight: 500; color: var(--graphite); font-size: 12px; }
+.sr-counts td { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.sr-ship { font: 600 16px/1 var(--f-ui); min-height: 44px; border-radius: 2px; cursor: pointer; color: var(--ink); background: var(--sheet);
+  border: 1px solid var(--rule); transition: all 200ms var(--e-out); }
+.sr-ship:disabled { cursor: default; opacity: .55; }
+.sr-ship.sr-ship-big:not(:disabled) { min-height: 64px; font-size: 24px; letter-spacing: .04em; color: var(--on-fill); background: var(--flagsmith);
+  border-color: var(--flagsmith); box-shadow: 0 0 24px rgb(104 55 252 / .45); }
+.sr-ship:focus-visible, .sr-btn:focus-visible { outline: 2px solid var(--contract); outline-offset: 2px; }
+.sr-ctl { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.sr-btn { font: 600 14px/1 var(--f-ui); color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 2px;
+  min-height: 36px; padding: 0 14px; cursor: pointer; }
+.sr-btn[hidden] { display: none; }
+.sr-btn.sr-primary { color: var(--on-fill); background: var(--contract); border-color: var(--contract); }
+.sr-btn:disabled { opacity: .55; cursor: default; }
+.sr-agent { margin: 0; display: flex; gap: 10px; align-items: center; font: 500 14px/20px var(--f-ui); color: var(--contract); }
+.sr-rope-mark { flex: none; width: 28px; height: 10px; border-bottom: 2px solid var(--contract); border-radius: 0 0 50% 50%;
+  transition: height 300ms var(--e-out), border-radius 300ms var(--e-out), border-width 300ms; }
+.sr-agent.taut .sr-rope-mark { height: 0; border-radius: 0; border-bottom-width: 3px; }
+
+.sr-chart { margin: var(--s-4) 0 0; background: var(--sheet); border: 1px solid var(--rule); padding: var(--s-3) var(--s-4); }
+.sr-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sr-cap { font: 400 13px/18px var(--f-ui); color: var(--graphite); margin-top: 4px; }
+.sr-grid-key { stroke: var(--hairline); stroke-width: 1; }
+.sr-line95 { stroke: var(--flagsmith); stroke-width: 1.6; stroke-dasharray: 6 4; }
+.sr-course { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; fill: none; }
+.sr-dot { fill: var(--ink); }
+.sr-dot-win { fill: var(--flagsmith); stroke: var(--sheet); stroke-width: 1.5; }
+.sr-rope { fill: none; stroke: var(--contract); stroke-width: 2.6; stroke-linecap: round; }
+.sr-rope-low { stroke-opacity: .6; }
+.sr-rope-lab { font: 600 12px var(--f-ui); fill: var(--contract); paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; }
+.sr-kept { fill: var(--sheet); stroke: var(--contract); stroke-width: 2; }
+.sr-agentship .ts-wreck path { fill: var(--loss); }
+.sr-wreck { transform: rotate(0); }
+.sr-you .ts-wreck { transform: rotate(14deg) scale(1.25); }
+
+.sr-reveal { margin-top: var(--s-6); display: grid; gap: var(--s-3); }
+.sr-reveal:focus { outline: none; }
+.sr-reveal h2 { font-size: 30px; line-height: 36px; }
+.sr-verdicts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-4); }
+.sr-verdict { background: var(--sheet); border: 1px solid var(--rule); padding: var(--s-4); display: grid; gap: var(--s-2); align-content: start; }
+.sr-verdict[data-side="you"] { border-top: 3px solid var(--loss); }
+.sr-verdict[data-side="agent"] { border-top: 3px solid var(--contract); }
+.sr-verdict p { margin: 0; font: 400 16px/24px var(--f-doc); }
+.sr-verdict .label { font: 600 12px/16px var(--f-ui); }
+.sr-v-big { font: 600 26px/30px var(--f-ui) !important; }
+.sr-v-big[data-tone="loss"] { color: var(--loss); }
+.sr-v-big[data-tone="ok"] { color: var(--contract); }
+.sr-pick { margin: 0; font: 400 14px/20px var(--f-ui); color: var(--graphite); max-width: 90ch; }
+
+.sr-fleet { margin-top: var(--s-6); }
+.sr-fleet h2 { font-size: 26px; line-height: 32px; }
+.sr-fleet .ts-cap h3 { font-size: 19px; line-height: 26px; margin: 0; }
+.sr-fleet .ts-run.sail { stroke-opacity: .3; }
+.sr-fleet-note { margin-top: var(--s-2); font: 400 14px/20px var(--f-ui); color: var(--graphite); }
+.sr-how { margin-top: var(--s-6); }
+.sr-btable { border-collapse: collapse; margin-top: var(--s-3); font: 400 12px/16px var(--f-mono); display: block; overflow-x: auto; max-width: 100%; }
+.sr-btable caption { text-align: left; font: 500 13px/18px var(--f-ui); color: var(--graphite); padding-bottom: 4px; }
+.sr-btable th, .sr-btable td { padding: 3px 6px; border: 1px solid var(--hairline); text-align: right; white-space: nowrap; }
+
+/* no WebGL (or ?flat=1): the chart takes the stage's place */
+.sr-flat .sr-stage { display: none; }
+.sr-flat .sr-play { grid-template-columns: minmax(0, 1fr) 320px; }
+.sr-flat .sr-chart { margin-top: 0; }
+
+@media (max-width: 900px) {
+  .sr-play, .sr-flat .sr-play { grid-template-columns: 1fr; }
+  .sr-stage { min-height: 300px; }
+  .sr-verdicts { grid-template-columns: 1fr; }
+}
+@media (max-width: 639px) {
+  .sr .page-head h1 { font-size: 28px; line-height: 34px; }
+  .sr-chance-num { font-size: 44px; line-height: 48px; }
+  .sr-stage { min-height: 240px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sr-stage, .sr-panel, .sr-siren-tag, .sr-ship, .sr-rope-mark { transition: none; }
+}
+.sr-gl .sr-chart .sr-svg { max-width: 820px; margin: 0 auto; }
+.sr-gl:not(.sr-revealed) .sr-chart { display: none; }
+.sr-reveal[hidden], .sr-fleet[hidden] { display: none; }

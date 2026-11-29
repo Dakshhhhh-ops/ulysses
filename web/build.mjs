@@ -26,7 +26,10 @@ fs.mkdirSync(outdir, { recursive: true });
 fs.mkdirSync(fontdir, { recursive: true });
 
 await build({
-  entryPoints: [path.join(here, "src", "instrument.js")],
+  entryPoints: [
+    path.join(here, "src", "instrument.js"),
+    path.join(here, "src", "sirens.js"),
+  ],
   bundle: true,
   splitting: true,
   format: "esm",
