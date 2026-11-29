@@ -931,7 +931,20 @@ def _build_bundle(a) -> dict:
             fail(f"could not read experiment {a.experiment} from Flagsmith: {exc}",
                  "check FLAGSMITH_API_URL, or export with --no-flagsmith '<reason>'")
     return vf.export_bundle(store, env, a.experiment, flagsmith=state, flagsmith_unavailable=missing,
-                            traffic=traffic)
+                            traffic=traffic, assignments=_exposures(a, env))
+
+
+def _exposures(a, env: str) -> dict | None:
+    """The run's exposure log (identity -> variation, with the environment document), when one was recorded."""
+    from . import assignment as asg
+
+    path = getattr(a, "exposures", None)
+    if path is None:
+        db = a.db or os.environ.get("ULYSSES_DB", ".run/ulysses.db")
+        path = asg.exposure_log_path(db, env, a.experiment)
+    elif not Path(path).is_file():
+        fail(f"no exposure log at {path}")
+    return asg.load_exposures(path, max_identities=getattr(a, "max_identities", None) or 500)
 
 
 def cmd_export_bundle(a) -> None:
@@ -951,7 +964,9 @@ def cmd_export_bundle(a) -> None:
     out.write_bytes(text.encode("utf-8"))
     console.print(f"[green]wrote[/] {out}: {len(bundle['contracts'])} contract(s), {len(bundle['looks'])} look(s), "
                   f"{len(bundle['outcomes'])} outcome(s)"
-                  + ("" if bundle["flagsmith_final"] else "; no Flagsmith state (" + bundle["flagsmith_final_missing"] + ")"))
+                  + ("" if bundle["flagsmith_final"] else "; no Flagsmith state (" + bundle["flagsmith_final_missing"] + ")")
+                  + (f"; {len(bundle['assignments']['exposures'])} recorded identities for the engine check"
+                     if bundle.get("assignments") else ""))
     console.print(f"check it anywhere with: ulysses verify --bundle {out}")
 
 
@@ -1019,7 +1034,8 @@ def cmd_verify(a) -> None:
     traffic = bundle.get("traffic") if isinstance(bundle, dict) else None
     if isinstance(traffic, dict):
         print(f"Traffic: {traffic.get('kind')} ({traffic.get('detail')})")
-    checks = pre + vf.verify_bundle(bundle, trusted_keys=trusted, expect_hash=a.expect_hash, flagsmith_live=live)
+    checks = pre + vf.verify_bundle(bundle, trusted_keys=trusted, expect_hash=a.expect_hash, flagsmith_live=live,
+                                   engine_check=True)
     for c in checks:
         print(c.line())
     text, code = vf.summary(checks)
@@ -1181,6 +1197,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-flagsmith", metavar="REASON",
                    help="export without Flagsmith's final state (for example the instance is gone); the reason is "
                         "written into the bundle and `verify` marks those checks SKIP")
+    s.add_argument("--exposures", metavar="PATH",
+                   help="an exposure log (identity -> variation, with the environment document) to attach for the "
+                        "engine check; default: exposures/<environment>-<experiment>.jsonl next to the store, if any")
+    s.add_argument("--max-identities", type=int, default=500,
+                   help="keep at most this many identities from the exposure log, evenly spaced (default 500)")
     s.set_defaults(fn=cmd_export_bundle)
 
     s = sub.add_parser("check", help="read only: can you trust Flagsmith's Winning yet? (no signing, no contract, no service)",

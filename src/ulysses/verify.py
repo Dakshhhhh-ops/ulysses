@@ -161,8 +161,12 @@ def _chain_hashes(store, environment: str, experiment_id: int, hypothesis: str |
 
 
 def export_bundle(store, environment: str, experiment_id: int, *, flagsmith: dict | None = None,
-                  flagsmith_unavailable: str | None = None, traffic: dict | None = None) -> dict:
-    """Build the bundle from the service's store and (optionally) Flagsmith's state."""
+                  flagsmith_unavailable: str | None = None, traffic: dict | None = None,
+                  assignments: dict | None = None) -> dict:
+    """Build the bundle from the service's store and (optionally) Flagsmith's state.
+
+    ``assignments`` (``assignment.load_exposures``) is attached only when given: which identity Flagsmith served
+    which variation, with the environment document, for the engine check."""
     hyp = (flagsmith or {}).get("hypothesis")
     chain = _chain_hashes(store, environment, experiment_id, hyp)
     if not chain:
@@ -225,6 +229,8 @@ def export_bundle(store, environment: str, experiment_id: int, *, flagsmith: dic
         "deviations": deviations,
         "flagsmith_final": flagsmith,
     }
+    if assignments:
+        bundle["assignments"] = assignments
     if flagsmith is None:
         bundle["flagsmith_final_missing"] = flagsmith_unavailable or "not read at export"
     return bundle
@@ -390,12 +396,15 @@ def _shape_problem(bundle: Any) -> str | None:
 
 
 def verify_bundle(bundle: dict, trusted_keys: dict[str, str] | None = None, *, expect_hash: str | None = None,
-                  flagsmith_live: bool = False) -> list[Check]:
+                  flagsmith_live: bool = False, engine_check: bool = False) -> list[Check]:
     """Every check on ``bundle``, one ``Check`` each.
 
     ``flagsmith_live`` says the bundle's ``flagsmith_final`` was read from Flagsmith by this verifier just now
     (``ulysses verify <id>``, or ``--bundle --check-flagsmith``), not taken from the exporter. ``expect_hash`` is a
     contract hash the auditor pins from outside the bundle (the one Flagsmith's experiment names).
+    ``engine_check`` adds the ``identity assignment`` line (``assignment.bundle_assignment_check``): the bundle's
+    recorded identities re-derived with flagsmith-flag-engine, or an INFO line when it records none. INFO never
+    changes the summary. The CLI turns it on; the browser verifier does not run the engine, so it is off by default.
     """
     checks: list[Check] = []
 
@@ -412,6 +421,10 @@ def verify_bundle(bundle: dict, trusted_keys: dict[str, str] | None = None, *, e
         return checks
     try:
         _run_checks(bundle, add, trusted_keys or {}, expect_hash, flagsmith_live)
+        if engine_check:
+            from .assignment import bundle_assignment_check
+
+            bundle_assignment_check(bundle, add)
         from .passkey import bundle_counter_checks  # lines only for a bundle whose signers use passkeys
 
         for status, name, reason in bundle_counter_checks(bundle):

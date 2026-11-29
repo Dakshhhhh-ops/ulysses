@@ -140,6 +140,24 @@ What the page cannot do is what bundle mode cannot do (see above), plus one more
 
 **Badge.** `GET /badge/<contract id>.svg` (the `sha256:` form or the bare 64 hex digits) draws a "bound to the mast" badge with the contract's hash prefix, its owner and the outcome the bundle records, for pasting into a pull request or issue. The page draws the identical SVG (the test compares the bytes) and offers it as a download, with a Markdown snippet. The badge states what the bundle records, not that anyone verified it. For a contract in a committed bundle the service serves it to anyone. For a contract only the service holds, it needs the same read grant as that contract's pages, and otherwise answers 404, so a badge URL does not reveal which contracts exist.
 
+## Which identity got which arm: Flagsmith's own engine
+
+A bundle can also carry an `assignments` section: which variation Flagsmith served each recorded identity, and the environment document (pruned to the experiment's flag: its default, the segments that override it with their rules, its identity overrides; no other flags, no integration configs, no time fields) that the identity was evaluated against. `ulysses verify --bundle` then re-derives every identity's variation offline with `flagsmith-flag-engine` 11.1.2, the engine Flagsmith 2.295.2 locks for its API and that its SDKs run for local evaluation, and prints one line:
+
+```
+PASS  identity assignment: N of N identities match Flagsmith's own engine (flagsmith-flag-engine 11.1.2, offline, from the recorded environment document): bold B, control C
+```
+
+A tampered arm in the section is a `FAIL` naming the identity. A bundle without the section gets no line at all, so every bundle exported before this check prints exactly what it printed before. A section that holds no identities, or identities without a document, is an `INFO` line, "not recorded in this bundle"; `INFO` is neither a pass nor a failure and does not change `VERIFIED`, `CONSISTENT` or `INCOMPLETE`.
+
+The check runs in `ulysses verify` only: it needs Python's flag engine, and the in-browser verifier does not carry one. A bundle with an `exposures` section therefore prints a line the browser page cannot produce, so it is kept out of the browser page's examples and out of the browser/Python line-for-line comparison.
+
+Recording is opt-in. `assignment.SdkExposureRecorder` wraps an app's own Flagsmith SDK client, keeps the exact environment document that client fetched, and appends identity and served variation to `exposures/<environment>-<experiment>.jsonl` next to the store (a new document row only when the flag's part of the document changes, so each identity is checked against the document it was served under). `scripts/verify_live_run.py --record-exposures` and the demo shop (`ULYSSES_EXPOSURE_LOG=<path>`) use it. `ulysses export-bundle` attaches that log when it exists (or `--exposures <path>`), keeping at most `--max-identities` (500) evenly spaced.
+
+What it proves, and what it does not. For traffic served by local evaluation the check is one-sided: the SDK placed those identities with the same engine on the same document, so a match shows the recorded arms are the ones Flagsmith's documented hashing gives for that document, and that nobody edited an arm, a rule or a split after the fact without it showing. It does not show the document is the one Flagsmith's API held (the document is recorded by the same run, not signed by Flagsmith), it does not see identities that were never recorded, and it says nothing about the purchases and refunds Flagsmith counted. Identities served by Flagsmith's API rather than local evaluation would make it a two-sided check of the same engine; none of the committed bundles has that.
+
+`data/engine-check/verify-engine-cta.json` is one such bundle from the self-hosted lab: `scripts/verify_live_run.py --flag ulysses_engine_cta --record-exposures`, a scripted run with a stand-in owner (two throwaway in-memory signers), synthetic identities sent through the Flagsmith Python SDK with a planted effect. It is a demonstration of the check on Flagsmith's real endpoints, not an experiment result. Checked with the contract hash pinned it ends `VERIFIED: all 20 checks passed`; unpinned it is `CONSISTENT (unpinned)`, like every bundle.
+
 ## Live, against Flagsmith
 
 `scripts/verify_live_run.py` runs one short governed experiment on a self-hosted Flagsmith (synthetic identities with a planted effect, a two-look design far below the service's policy, signed with an override reason that says so). The owner signs the text the card shows, evidence line included. It then runs `ulysses export-bundle`, `ulysses verify <id>` against Flagsmith and `ulysses verify --bundle` on the result.
