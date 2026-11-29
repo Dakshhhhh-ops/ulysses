@@ -68,7 +68,9 @@ def test_markdown_trustworthy_and_outputs():
 
 def test_verdict_words_cover_every_exit():
     assert cm.verdict(_report(planned_per_arm=1088)) == "too-early"
-    assert cm.verdict(_report()) == "no-verdict"
+    # with no plan, a reading below the 97.5% floor is too early under any plan; above it there is no verdict
+    assert cm.verdict(_report()) == "too-early"
+    assert cm.verdict(_report(chance=0.99)) == "no-verdict"
     assert cm.verdict(_report(chance=0.6, planned_per_arm=1088)) == "nothing-winning"
     out = cm.github_outputs(_report(planned_per_arm=1088))
     assert "verdict=too-early\nexit-code=3\n" in out and "too-early-treatments=bold\n" in out
