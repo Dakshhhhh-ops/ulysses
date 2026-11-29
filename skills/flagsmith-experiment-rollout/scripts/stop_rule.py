@@ -30,6 +30,7 @@ from statistics import NormalDist
 VERSION = "v1"
 EARLY, FINAL, GUARD, POWER = 0.9987, 0.95, 0.95, 0.8
 SRM_P, SRM_MIN_TOTAL = 0.001, 100
+NO_EXPOSURE_AFTER_S = 240  # a read this long after the start with nobody exposed means the wiring is wrong
 TAG_RE = re.compile(r"\[stop-rule (v\d+)((?: [a-z]+=[0-9.]+)+)\]")
 _N = NormalDist()
 
@@ -87,6 +88,13 @@ def _ts(s: str | None) -> datetime | None:
     if not s:
         return None
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def _secs(a: datetime, b: datetime) -> float:
+    try:
+        return (b - a).total_seconds()
+    except TypeError:  # one timestamp with a zone and one without
+        return (b.replace(tzinfo=None) - a.replace(tzinfo=None)).total_seconds()
 
 
 def _chance_up(direction: str, chance_to_win: float) -> float:
@@ -202,6 +210,13 @@ def check(experiment: dict, results: dict, planned: int | None = None) -> dict:
     out.update(n=variants, needs={"early": round(early, 6), "final": round(final, 6)})
     at_size = bool(variants) and "control" in variants and min(variants.values()) >= rule["n"]
     out["read"] = "final" if at_size else "interim"
+
+    started = _ts(experiment.get("started_at"))
+    if not any(variants.values()) and started and as_of and _secs(started, as_of) >= NO_EXPOSURE_AFTER_S:
+        return {**out, "verdict": "NO_EXPOSURES", "flag": (experiment.get("feature") or {}).get("name"),
+                "why": "results computed at least 4 minutes after the start count no exposed identity in any arm",
+                "next": "stop: check that the app evaluates this flag with getExperimentFlag, in this environment, "
+                        "with exposure events sent; looking again will not fix it"}
 
     srm = _srm(variants, _split(experiment))
     if srm:

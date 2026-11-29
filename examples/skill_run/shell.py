@@ -27,11 +27,21 @@ from typing import Callable
 
 Runner = Callable[[list[str], str | None], tuple[int, str, str]]
 
-ALLOWED_HELP = ("only `flagsmith ...` and `python scripts/stop_rule.py ...` may run here, with pipes, "
+ALLOWED_HELP = ("only `flagsmith ...`, `python scripts/stop_rule.py ...` and `sh scripts/<setup|start|look|complete>.sh "
+                "...` may run here, with pipes, "
                 "{ a; b; } groups, ;, &&, NAME=value or NAME=$(...) assignments and here-documents")
 FLAGSMITH = ("flagsmith", "flagsmith.exe")
 PYTHON = ("python", "python3", "py")
 STOP_RULE = "scripts/stop_rule.py"
+SHELLS = ("sh", "bash")
+SCRIPTS = ("setup.sh", "start.sh", "look.sh", "complete.sh")
+# Never from the model: a DELETE (or any method that edits in place), a delete/remove subcommand, or any change to
+# variation weights or allocations. A stand-in owner's blind "yes" once deleted an experiment; these refuse it here.
+WRITE_METHODS_OK = ("GET", "POST")
+BANNED_POSITIONAL = {"delete", "remove", "rm", "destroy"}
+BANNED_WEIGHT_FLAGS = ("--weight", "--weights", "--percentage", "--allocation")
+BANNED_IN_BODY = re.compile(r"percentage_allocation|multivariate_feature_state_values|rollout_percentage|"
+                            r"multivariate_options|default_percentage_allocation", re.I)
 # flagsmith subcommands (first words) the model may not run: they print or store credentials, or rebind the checkout
 BANNED_WORDS = {("init",), ("login",), ("logout",), ("auth", "login"), ("auth", "logout"), ("auth", "token"),
                 ("environment", "key"), ("env", "key")}
@@ -331,8 +341,19 @@ def parse(text: str) -> Script:
 # ------------------------------------------------------------------------------------------------- checking
 
 
+def _script_name(path: str) -> str | None:
+    parts = posixpath.normpath(path.replace("\\", "/")).split("/")
+    return parts[-1] if parts[-2:-1] == ["scripts"] and parts[-1] in SCRIPTS else None
+
+
 def _command_kind(words: list[str]) -> str:
     head = words[0]
+    if head in SHELLS:
+        if len(words) < 2 or _script_name(words[1]) is None:
+            raise Refused("sh may only run scripts/setup.sh, start.sh, look.sh or complete.sh; " + ALLOWED_HELP)
+        return "script"
+    if _script_name(head):
+        return "script"
     if posixpath.basename(head.replace("\\", "/")) in FLAGSMITH:
         return "flagsmith"
     if head in PYTHON:
@@ -343,8 +364,28 @@ def _command_kind(words: list[str]) -> str:
     raise Refused(f"`{head}` is not allowed; " + ALLOWED_HELP)
 
 
-def check_flagsmith_args(args: list[str]) -> None:
+def check_flagsmith_args(args: list[str], body: str | None = None) -> None:
     positional = [a for a in args if not a.startswith("-")]
+    for i, a in enumerate(args):
+        method = None
+        if a in ("-X", "--method", "--request") and i + 1 < len(args):
+            method = args[i + 1]
+        elif a.startswith("--method=") or a.startswith("--request="):
+            method = a.split("=", 1)[1]
+        elif a.startswith("-X") and len(a) > 2:
+            method = a[2:].lstrip("=")
+        if method is not None and method.upper() not in WRITE_METHODS_OK:
+            raise Refused(f"`-X {method}` is not allowed: no DELETE, PUT or PATCH from the agent, whoever said yes. "
+                          "Experiments are the record of a decision and stay; cleanup is a later code change")
+    if BANNED_POSITIONAL & {p.lower() for p in positional}:
+        raise Refused("delete and remove commands are not allowed here, whoever said yes")
+    for a in args:
+        if a.split("=")[0] in BANNED_WEIGHT_FLAGS:
+            raise Refused("changing variation weights or allocations is not allowed here: it changes who sees what "
+                          "and invalidates or reverses the experiment. Set-up goes through scripts/setup.sh")
+    if any(BANNED_IN_BODY.search(x) for x in [*args, body or ""]):
+        raise Refused("a body or field that sets allocations, weights or the rollout is not allowed here; create the "
+                      "experiment with scripts/setup.sh and end it with scripts/complete.sh")
     for banned in BANNED_WORDS:
         if tuple(positional[:len(banned)]) == banned:
             raise Refused(f"`flagsmith {' '.join(banned)}` is not allowed here: the harness holds the credentials "
@@ -372,7 +413,9 @@ def _check_static(sc: Script) -> None:
             kind = _command_kind([head] + ([second] if second is not None else []))
             lits = [w.literal() for w in el.words]
             if kind == "flagsmith" and None not in lits:
-                check_flagsmith_args(lits[1:])
+                check_flagsmith_args(lits[1:], el.heredoc[0] if el.heredoc else None)
+            if kind == "script" and el.heredoc is not None:
+                raise Refused("the scripts take arguments, not a here-document")
             for w in el.words:
                 _check_word(w)
 
@@ -420,6 +463,7 @@ class Shell:
         self.secrets = list(secrets or [])
         self.vars: dict[str, str] = {}
         self.max_output = max_output
+        self.person_said = ""  # the person's latest message; a --confirm-env value must appear in it
 
     def run(self, text: str) -> Result:
         try:
@@ -444,6 +488,15 @@ class Shell:
         if len(text_out) > self.max_output:
             text_out = text_out[:self.max_output] + f"\n[output cut at {self.max_output} characters; use --jq]"
         return Result(text_out if text_out.strip() else "(no output)", rc, self._argvs, runs=self._runs)
+
+    def _check_confirm(self, argv: list[str]) -> None:
+        """``--confirm-env NAME`` stands for the person typing the environment's name: it must be in their words."""
+        for i, a in enumerate(argv):
+            val = argv[i + 1] if a == "--confirm-env" and i + 1 < len(argv) else (
+                a.split("=", 1)[1] if a.startswith("--confirm-env=") else None)
+            if val is not None and (not val.strip() or val not in self.person_said):
+                raise Refused(f"--confirm-env {val!r} is not in the person's last message: only the person can type "
+                              "the environment's name. Ask them to type it")
 
     # -- execution
 
@@ -496,7 +549,9 @@ class Shell:
         argv = [self._expand(w) for w in cmd.words]
         kind = _command_kind(argv)
         if kind == "flagsmith":
-            check_flagsmith_args(argv[1:])
+            check_flagsmith_args(argv[1:], cmd.heredoc[0] if cmd.heredoc else None)
+        if kind == "script":
+            self._check_confirm(argv)
         if cmd.heredoc is not None:
             body, expand = cmd.heredoc
             stdin = self._expand_heredoc(body) if expand else body
