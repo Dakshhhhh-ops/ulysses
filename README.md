@@ -55,6 +55,7 @@ Ulysses had himself tied to the mast *before* he heard the sirens. Approval gate
 | 14,000 A/A splits of real users from three public datasets | 18.3% | 2.0% |
 | Experiment 385, look 3: Flagsmith reads 97.39%, "Winning" | would ship `bold`, with about a 94% chance it raises refunds | holds (needs 99.57%); the agent's two ship requests are refused with 403 |
 | Claude Code on Flagsmith Cloud, look 2: 98.69%, "Winning" | would ship at look 2 | holds (needs 99.90%); ships at look 3, after the owner's tap |
+| The owner's part in one 30-look experiment | someone reads Flagsmith's results at every look: 30 reads, each a chance to act on noise | 2 actions: one signature before the start, one signed tap when the rule fires; between them the service keeps the schedule (`ulysses serve --poll`) |
 | A team running 20 experiments a quarter | about 1.3 do-nothing changes shipped a quarter, roughly 16 engineer-days a year | about 0.13, under 2 engineer-days a year |
 
 The first two rows need no assumption: of every 100 changes that truly do nothing, about 13 ship at the first "Winning" and about 1 under a contract. The last row assumes half of the variations tested make no real difference, which is conservative: at Microsoft, fewer than a third of ideas tested in controlled experiments moved the metric they were designed to improve ([Kohavi, Bing experimentation](https://blogs.bing.com/search-quality-insights/2013/08/08/large-scale-experimentation-at-bing)). It also assumes 3 engineer-days per wrong change; `ulysses cost` takes your own numbers.
