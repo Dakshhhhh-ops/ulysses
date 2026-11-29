@@ -412,6 +412,10 @@ def verify_bundle(bundle: dict, trusted_keys: dict[str, str] | None = None, *, e
         return checks
     try:
         _run_checks(bundle, add, trusted_keys or {}, expect_hash, flagsmith_live)
+        from .passkey import bundle_counter_checks  # lines only for a bundle whose signers use passkeys
+
+        for status, name, reason in bundle_counter_checks(bundle):
+            add(status, name, reason)
     except Exception as exc:  # noqa: BLE001 - a malformed bundle is a failed audit, reported on its own line
         add("FAIL", "bundle format", f"the verifier could not read this bundle: {type(exc).__name__}: {exc}")
     return checks

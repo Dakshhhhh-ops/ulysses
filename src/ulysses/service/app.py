@@ -575,6 +575,10 @@ def create_app(
                                           int(svc.settings.session_ttl_seconds))]
         return out
 
+    from . import passkeys
+
+    passkeys.register(app, svc, SESSION_COOKIE)  # /human/enrol-passkey: the same link, with a passkey
+
     @app.post("/human/rotate")
     def human_rotate(body: RotateBody):
         """Hand a signer's name to a new key; the request must be signed by the current key."""

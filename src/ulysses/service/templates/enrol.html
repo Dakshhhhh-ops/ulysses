@@ -15,10 +15,17 @@
     <div class="page-head" style="margin-bottom:24px">
       <p class="label">Signing key · one per person, one per browser</p>
       <h1>Create a signing key for {{ name }}</h1>
-      <p class="lede">The key is made in this browser and cannot be copied out of it. Ulysses only receives the public half. Use this same browser to sign contracts and confirm actions.</p>
+      <p class="lede">Pick one. A passkey signs with Touch ID, Windows Hello or your phone. A browser key is made in this browser and cannot be copied out of it. Either way Ulysses only receives the public half.</p>
     </div>
-    <section class="sign-panel" style="margin-top:0" aria-labelledby="enrol-h">
-      <h2 id="enrol-h">Enrol</h2>
+    <section class="sign-panel" style="margin-top:0" aria-labelledby="pk-h" id="passkey-panel">
+      <h2 id="pk-h">Use a passkey</h2>
+      <p style="margin:0;font:400 17px/28px var(--f-doc)">Touch ID, Windows Hello, your phone or a security key. No key file and no passphrase: each signature is one fingerprint, face or PIN check, and the passkey never leaves the device that holds it. Ulysses receives only its public key.</p>
+      <div class="mobile-bar"><button id="passkey-btn" class="big-btn" type="button">Create a passkey for {{ name }}</button></div>
+      <p class="key-note">Sign on this site, at this address: a passkey is bound to the origin it was made on.</p>
+      <div class="msg" id="pk-msg" hidden role="status" aria-live="polite" tabindex="-1"></div>
+    </section>
+    <section class="sign-panel" aria-labelledby="enrol-h">
+      <h2 id="enrol-h">Or a key held in this browser</h2>
       <ol class="clause-list" style="margin:0;padding-left:1.2em;font:400 17px/28px var(--f-doc)">
         <li>This browser makes an Ed25519 key pair with WebCrypto, marked non-extractable.</li>
         <li>The private half stays in this browser's storage under the name <code>{{ name }}</code>.</li>
@@ -40,6 +47,24 @@
     </div>
   </aside>
 </div>
+<script type="module">
+import { passkeyReady, createPasskey, postJson as postPk, say as sayPk } from "/static/ulysses.js";
+const pkBtn = document.getElementById("passkey-btn");
+const pkMsg = document.getElementById("pk-msg");
+if (!passkeyReady()) { pkBtn.disabled = true; sayPk(pkMsg, "This browser cannot make a passkey here (it needs WebAuthn on https or localhost).", "err"); }
+pkBtn.addEventListener("click", async () => {
+  pkBtn.disabled = true;
+  pkBtn.setAttribute("aria-busy", "true");
+  try {
+    const reg = await createPasskey({{ name | tojson }}, {{ token | tojson }});
+    await postPk("/human/enrol-passkey", { token: {{ token | tojson }}, ...reg });
+    sayPk(pkMsg, "Passkey created and registered. Contracts that name it are signed with one check of your fingerprint, face or PIN.", "ok");
+    pkBtn.textContent = "Passkey created";
+    pkMsg.focus();
+  } catch (e) { sayPk(pkMsg, e.message || String(e), "err"); pkBtn.disabled = false; }
+  pkBtn.removeAttribute("aria-busy");
+});
+</script>
 <script type="module">
 import { webCryptoReady, createKey, keyNames, postJson, say } from "/static/ulysses.js";
 const btn = document.getElementById("enrol-btn");

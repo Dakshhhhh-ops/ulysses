@@ -187,8 +187,14 @@ def signer_keys(c: ct.Contract) -> dict:
     def fp(k: str) -> str:
         body = k.split(":", 1)[-1]
         return f"{body[:8]}…{body[-8:]}"
-    return {"owner": {"name": c.owner.name, "key": c.owner.public_key, "fp": fp(c.owner.public_key)},
-            "second_signer": {"name": c.second_signer.name, "key": c.second_signer.public_key, "fp": fp(c.second_signer.public_key)}}
+
+    def label(k: str) -> str:
+        from .. import passkey
+
+        return passkey.describe(k) if passkey.is_passkey(k) else f"ed25519 {fp(k)}"
+    return {r: {"name": s.name, "key": s.public_key, "fp": fp(s.public_key), "label": label(s.public_key),
+                "passkey": s.public_key.startswith("webauthn:")}
+            for r, s in (("owner", c.owner), ("second_signer", c.second_signer))}
 
 
 def _guardrails(c: ct.Contract) -> list[dict]:

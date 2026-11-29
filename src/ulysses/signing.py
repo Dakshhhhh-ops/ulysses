@@ -121,6 +121,12 @@ def encode_public(pub: Ed25519PublicKey) -> str:
 
 
 def decode_public(text: str) -> Ed25519PublicKey:
+    """Parse and validate a signer key. A ``webauthn:`` passkey (``ulysses.passkey``) is validated the same
+    way and returns its parsed ``PasskeyKey``; every other key must be ``ed25519:``."""
+    if isinstance(text, str) and text.startswith("webauthn:"):
+        from . import passkey
+
+        return passkey.decode_key(text)  # type: ignore[return-value]
     if not text.startswith(KEY_PREFIX):
         raise SignatureError(f"public key must start with {KEY_PREFIX!r}")
     try:
@@ -135,7 +141,15 @@ def encode_signature(sig: bytes) -> str:
 
 
 def verify(public_key: str, msg: bytes, signature_b64: str) -> None:
-    """Raise ``SignatureError`` unless ``signature_b64`` is valid for ``msg``."""
+    """Raise ``SignatureError`` unless ``signature_b64`` is valid for ``msg``.
+
+    For a passkey (``webauthn:`` key) the signature is a WebAuthn assertion whose challenge must be SHA-256 of
+    exactly ``msg`` (``passkey.verify_assertion``); the signature counter is checked by the service, not here."""
+    if isinstance(public_key, str) and public_key.startswith("webauthn:"):
+        from . import passkey
+
+        passkey.verify_assertion(public_key, msg, signature_b64)
+        return
     pub = decode_public(public_key)
     try:
         sig = base64.b64decode(signature_b64, validate=True)

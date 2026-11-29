@@ -41,6 +41,7 @@ from . import autonomy as au
 from . import capability
 from . import contract as ct
 from . import notify as nt
+from . import passkey
 from . import signing
 from .canonical import content_hash, short_hash
 from .decision import FIRES, CountedLook, LookDecision, counted_look, evaluate, observation_from_snapshot
@@ -355,6 +356,10 @@ class Ulysses:
         if not signing.is_valid(cur["public_key"], msg, signature):
             self.store.log_refusal("rotate", f"{name}: not signed by the current key", None, self.clock())
             raise Refused(f"a key rotation for {name!r} must be signed by their current key")
+        try:
+            passkey.check_counter(self.store, cur["public_key"], signature)
+        except signing.SignatureError as exc:
+            raise Refused(f"key rotation refused: {exc}") from exc
         if not self.store.rotate_signer(name, cur["public_key"], new_key, seq, signature, self.clock()):
             raise Conflict(f"{name!r}'s key changed while the rotation was checked; nothing was changed")
         return {"name": name, "public_key": new_key, "replaced": cur["public_key"], "seq": seq}
@@ -707,6 +712,7 @@ class Ulysses:
             raise Invalid("say why the contract is declined")
         try:
             signing.verify(c.owner.public_key, signing.decline_message(h, reason), signature)
+            passkey.check_counter(self.store, c.owner.public_key, signature)
         except signing.SignatureError as exc:
             raise Refused(f"signature rejected: {exc}") from exc
         if self.store.add_decline(h, signer, reason, signature, self.clock()):
@@ -764,6 +770,7 @@ class Ulysses:
             raise Refused(f"{signer!r} is not registered with the key named in the contract")
         try:
             signing.verify(named.public_key, signing.contract_message(h, role), signature)
+            passkey.check_counter(self.store, named.public_key, signature)
         except signing.SignatureError as exc:
             self.store.log_refusal("sign", str(exc), h, self.clock())
             raise Refused(f"signature rejected: {exc}") from exc
@@ -1435,6 +1442,7 @@ class Ulysses:
         try:
             if not self._confirm_valid(c, p, signature):
                 signing.verify(c.owner.public_key, self.confirm_message(p), signature)
+            passkey.check_counter(self.store, c.owner.public_key, signature)
         except signing.SignatureError as exc:
             self.store.log_refusal("confirm", str(exc), p["contract_hash"], self.clock())
             raise Refused(f"confirmation signature rejected: {exc}") from exc
