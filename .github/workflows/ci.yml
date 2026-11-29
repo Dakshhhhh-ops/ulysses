@@ -30,7 +30,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      # The parity test imports only the repo's own sources; no npm install is needed.
+      # The mast test imports three.js, so install the locked web dependencies first.
+      - run: npm ci
+        working-directory: web
       - run: npm test
         working-directory: web
 
