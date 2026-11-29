@@ -48,6 +48,7 @@ from ..flagsmith.gateway import AuditEntry, FlagsmithError
 from ..flagsmith.rest import parse_audit
 from . import ui
 from . import cost_view
+from . import sirens
 
 log = logging.getLogger("ulysses.service")
 HERE = Path(__file__).parent
@@ -259,6 +260,7 @@ def create_app(
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
     ui.register(app, svc, templates)
     cost_view.register(app, templates)
+    sirens.register(app, templates)
 
     def agent(authorization: str = Header(default="")) -> None:
         scheme, _, tok = authorization.partition(" ")

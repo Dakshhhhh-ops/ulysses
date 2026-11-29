@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% set nav = "sirens" %}
+{% block title %}Hear the sirens · Ulysses{% endblock %}
+{% block main %}
+<link rel="stylesheet" href="/static/sirens.css">
+<div class="sr" id="sirens" data-sirens>
+<div class="page-head">
+  <p class="label">Hear the sirens · you are the agent · simulation in your browser</p>
+  <h1>Hear the sirens</h1>
+  <p class="lede">A shop is testing a new checkout button against the old one. Visitors arrive in batches, and after each batch Flagsmith&#8217;s scoreboard updates its chance that the new button wins. You are the agent. Peek as often as you like, and ship whenever you are sure.</p>
+</div>
+
+<section class="sr-play" aria-label="The experiment">
+  <div class="sr-stage" data-stage>
+    <div class="sr-sea" data-sea aria-hidden="true"></div>
+    <p class="sr-siren-tag" data-siren-tag aria-hidden="true">Winning</p>
+  </div>
+  <aside class="sr-panel" data-panel>
+    <p class="label sr-panel-head"><span class="sr-fs">Flagsmith</span> · checkout button · look <b data-look>0</b> of {{ plan.looks }}</p>
+    <div class="sr-chance">
+      <span class="sr-chance-num" data-chance>&#8212;</span>
+      <span class="sr-chance-lab">chance the new button wins</span>
+    </div>
+    <p class="sr-state" data-state data-tone="idle">Not started</p>
+    <table class="sr-counts">
+      <thead><tr><th scope="col"></th><th scope="col">visitors</th><th scope="col">bought</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Old button</th><td data-n>0</td><td data-sc>0</td></tr>
+        <tr><th scope="row">New button</th><td data-n>0</td><td data-st>0</td></tr>
+      </tbody>
+    </table>
+    <button type="button" class="sr-ship" data-ship disabled>Ship it</button>
+    <div class="sr-ctl">
+      <button type="button" class="sr-btn sr-primary" data-sail>Set sail</button>
+      <button type="button" class="sr-btn" data-pause hidden>Pause</button>
+      <button type="button" class="sr-btn" data-next hidden>Next look</button>
+    </div>
+    <p class="sr-agent" data-agent><span class="sr-rope-mark" aria-hidden="true"></span><span data-agent-text>The agent tied to the mast reads the same numbers.</span></p>
+    <p class="visually-hidden" aria-live="polite" data-say></p>
+  </aside>
+</section>
+
+<figure class="sr-chart" data-chart-fig>
+  <svg class="sr-svg" data-chart viewBox="0 0 600 300" role="img" aria-label="Flagsmith's chance to win at each look so far"></svg>
+  <figcaption class="sr-cap">The course so far: Flagsmith&#8217;s chance to win at each look, on a normal scale. Violet dashes: 95%, where Flagsmith says &#8220;Winning&#8221;.</figcaption>
+</figure>
+
+<section class="sr-reveal" data-reveal hidden aria-labelledby="sr-reveal-h" tabindex="-1">
+  <p class="label">The reveal</p>
+  <h2 id="sr-reveal-h" data-reveal-h>Both buttons were the same</h2>
+  <div class="sr-verdicts">
+    <div class="sr-verdict" data-side="you">
+      <p class="label">You</p>
+      <p class="sr-v-big" data-you-big></p>
+      <p data-you-text></p>
+    </div>
+    <div class="sr-verdict" data-side="agent">
+      <p class="label">The agent under a signed Ulysses contract</p>
+      <p class="sr-v-big" data-agent-big></p>
+      <p data-agent-text-2></p>
+    </div>
+  </div>
+  <p class="sr-pick" data-pick></p>
+  <div class="sr-ctl">
+    <button type="button" class="sr-btn sr-primary" data-fleet-go>Sail 100 voyages in 3 seconds</button>
+    <button type="button" class="sr-btn" data-again>Sail a new voyage</button>
+  </div>
+</section>
+
+<section class="ts sr-fleet" data-fleet hidden aria-labelledby="sr-fleet-h">
+  <div class="ts-head">
+    <p class="label">Two ships · 100 new A/A voyages, not picked · simulation in your browser</p>
+    <h2 id="sr-fleet-h">Your strategy against the contract</h2>
+    <p class="ts-lede">Every one of these experiments compares a button with itself. Each red ship is a change that does nothing, shipped.</p>
+  </div>
+  <div class="ts-grid">
+    <figure class="ts-panel" data-side="left">
+      <figcaption class="ts-cap"><h3 data-left-title>Your strategy</h3><p data-left-rule></p></figcaption>
+      <svg class="ts-svg sr-fleet-svg" data-fleet-svg="you" viewBox="0 0 600 300" role="img" aria-label="100 voyages under your strategy"></svg>
+      <div class="ts-count"><span class="ts-num" data-count="you">0</span><span class="ts-of">of <span data-sailed="you">0</span> shipped a do-nothing variation</span></div>
+    </figure>
+    <figure class="ts-panel" data-side="right">
+      <figcaption class="ts-cap"><h3>Agent under a signed Ulysses contract</h3><p>Ships only where Flagsmith&#8217;s number crosses the boundary signed before the test, alpha {{ plan.alpha }}.</p></figcaption>
+      <svg class="ts-svg sr-fleet-svg" data-fleet-svg="agent" viewBox="0 0 600 300" role="img" aria-label="The same 100 voyages under the contract"></svg>
+      <div class="ts-count"><span class="ts-num" data-count="agent">0</span><span class="ts-of">of <span data-sailed="agent">0</span> shipped a do-nothing variation</span></div>
+    </figure>
+  </div>
+  <p class="sr-fleet-note" data-fleet-note></p>
+</section>
+
+<details class="ts-details sr-how">
+  <summary>How this works</summary>
+  <div class="why">
+    <p><b>Simulation in your browser.</b> Each voyage is {{ plan.looks }} looks of {{ plan.per_arm_per_look }} simulated visitors per button. Every visitor buys with probability {{ '%.0f' % (plan.base_rate * 100) }}%, on both buttons. Nothing here touches Flagsmith or real traffic.</p>
+    <p><b>Flagsmith&#8217;s number.</b> The chance to win is computed the way Flagsmith&#8217;s <code>api/experimentation/stats.py</code> computes it: relative lift of the new button over the old, a delta-method standard error from both arms&#8217; spread, and chance to win = &#934;(lift / SE). It is a normal approximation, as in Flagsmith. Until each button has {{ plan.min_identities_per_variant }} visitors and {{ plan.min_conversions_per_variant }} purchases Flagsmith shows &#8220;collecting data&#8221;; over 95% is &#8220;Winning&#8221;.</p>
+    <p><b>The contract.</b> The boundary is the Lan-DeMets O&#8217;Brien-Fleming boundary at two-sided alpha {{ plan.alpha }} over {{ plan.looks }} equally spaced looks, the contract&#8217;s default. It was computed on the server by <code>ulysses/boundary.py</code> and is embedded in this page; the browser does not derive it. The agent compares Flagsmith&#8217;s number with it at each look: over the boundary it ships, under the mirror image it keeps control, and at the last look without a crossing it keeps control.</p>
+    <p data-seed-line></p>
+    <table class="sr-btable">
+      <caption>The signed boundary at each look (every look counted)</caption>
+      <thead><tr><th scope="col">look</th>{% for c in data.boundary_chance %}<th scope="col">{{ loop.index }}</th>{% endfor %}</tr></thead>
+      <tbody><tr><th scope="row">ships over</th>{% for c in data.boundary_chance %}<td>{% if c is none %}no stop{% elif c > 0.99995 %}&gt;99.99%{% else %}{{ '%.2f' % (c * 100) }}%{% endif %}</td>{% endfor %}</tr></tbody>
+    </table>
+  </div>
+</details>
+</div>
+<script type="application/json" id="sirens-data">{{ data | tojson }}</script>
+<script type="module" src="/static/dist/sirens.js"></script>
+{% endblock %}
