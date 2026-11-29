@@ -1011,7 +1011,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("name")
     s.add_argument("public_key")
     s.set_defaults(fn=cmd_signer_add)
-    s = sg.add_parser("enrol", help="print a one-time link that creates a key in the signer's browser")
+    s = sg.add_parser("enrol", help="print a one-time link that creates a passkey or a browser key for the signer")
     s.add_argument("name")
     s.set_defaults(fn=cmd_signer_enrol)
     s = sg.add_parser("rotate", help="replace a signer's key file with a new key, signed by the current one")

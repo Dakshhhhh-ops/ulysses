@@ -259,23 +259,39 @@
 {% endif %}
 
 <script type="module">
-import { webCryptoReady, keyNames, publicKeyOf, signText, postJson, say } from "/static/ulysses.js";
+import { webCryptoReady, keyNames, publicKeyOf, signText, postJson, say, isPasskey, passkeyReady, passkeyInfo, passkeyLabel, signWithPasskey } from "/static/ulysses.js";
 const btn = document.getElementById("confirm-btn");
 if (btn) {
   const owner = {{ d.contract.owner | tojson }};
   const msg = document.getElementById("msg");
   const note = document.getElementById("key-note");
-  const have = webCryptoReady() ? await keyNames() : [];
   const cell = document.querySelector(`[data-browser-key="${owner}"]`);
+  const expect = cell ? cell.dataset.expect : "";
+  const usePasskey = isPasskey(expect);
+  const have = !usePasskey && webCryptoReady() ? await keyNames() : [];
   let mismatch = false;
-  if (cell) {
+  if (usePasskey) {
+    const here = passkeyInfo(expect).origin === location.origin;
+    const ok = here && passkeyReady();
+    cell.textContent = ok ? `${passkeyLabel(expect)}: your device will ask for it` : (here ? "this browser cannot use passkeys" : `enrolled on ${passkeyInfo(expect).origin}; open this page there`);
+    cell.dataset.state = ok ? "ok" : "bad";
+    if (cell.previousElementSibling) cell.previousElementSibling.textContent = "Passkey on this device";
+    const sum = document.querySelector("#confirm-text")?.closest("details")?.querySelector("summary");
+    if (sum) sum.textContent = "The exact text whose SHA-256 your passkey signs";
+    const cliBox = document.querySelectorAll("#confirm-panel details");
+    if (cliBox.length > 1) cliBox[cliBox.length - 1].hidden = true;  // a key file cannot sign for a passkey
+    btn.disabled = !ok;
+    btn.textContent = ok ? `Confirm as ${owner} with passkey` : `Passkey not usable on this page`;
+    note.textContent = ok ? "Your fingerprint, face or PIN signs the text below with your passkey; the service then makes one Flagsmith call." : `This contract names ${owner}'s passkey, enrolled on ${passkeyInfo(expect).origin}.`;
+  } else if (cell) {
     const mine = have.includes(owner) ? await publicKeyOf(owner) : null;
     const fp = (k) => { const b = k.split(":").pop(); return `${b.slice(0, 8)}…${b.slice(-8)}`; };
     mismatch = !!mine && mine !== cell.dataset.expect;
     cell.textContent = !mine ? "none for " + owner : (mismatch ? `ed25519 ${fp(mine)}: a different key; the service would refuse it` : `ed25519 ${fp(mine)}: the same key`);
     cell.dataset.state = !mine ? "none" : (mismatch ? "bad" : "ok");
   }
-  if (mismatch) { btn.disabled = true; btn.textContent = "This browser's key is not the contract's"; }
+  if (usePasskey) { /* set above */ }
+  else if (mismatch) { btn.disabled = true; btn.textContent = "This browser's key is not the contract's"; }
   else if (!have.includes(owner)) {
     btn.disabled = true;
     btn.textContent = `No key for ${owner} in this browser`;
@@ -287,10 +303,10 @@ if (btn) {
     btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
     const label = btn.textContent;
-    btn.textContent = "Signing in this browser…";
+    btn.textContent = usePasskey ? "Waiting for your passkey…" : "Signing in this browser…";
     try {
       const text = document.getElementById("confirm-text").textContent;
-      const signature = await signText(owner, text);
+      const signature = usePasskey ? await signWithPasskey(expect, text) : await signText(owner, text);
       const out = await postJson("/human/confirm", {
         proposal_id: document.getElementById("confirm-panel").dataset.proposal, signer: owner, signature });
       say(msg, `Done. ${out.result ? "Flag " + out.result.flag + " now serves " + out.result.serving + "." : out.state}`, "ok");

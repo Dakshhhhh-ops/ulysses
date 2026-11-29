@@ -110,7 +110,7 @@
         </select>
       </div>
       <div>
-        <p class="label" style="margin-bottom:6px">You are signing this exact text with the key held in this browser</p>
+        <p class="label" style="margin-bottom:6px" id="sign-text-label">You are signing this exact text with the key held in this browser</p>
         {% for r in needs %}<pre class="mono" data-message-for="{{ r }}" {% if r != (role if role in needs else needs[0]) %}hidden{% endif %}>{{ c.messages[r] }}</pre>{% endfor %}
       </div>
       <div class="mobile-bar">
@@ -167,7 +167,7 @@
 </div>
 
 <script type="module">
-import { webCryptoReady, keyNames, publicKeyOf, signText, postJson, say } from "/static/ulysses.js";
+import { webCryptoReady, keyNames, publicKeyOf, signText, postJson, say, isPasskey, passkeyReady, passkeyInfo, passkeyLabel, signWithPasskey } from "/static/ulysses.js";
 const panel = document.getElementById("sign-panel");
 const btn = document.getElementById("sign-btn");
 if (btn) {
@@ -186,9 +186,29 @@ if (btn) {
     const who = names[roleSel.value];
     return isAmendment && roleSel.value === "second_signer" ? `Countersign amendment as ${who}` : `Sign as ${who}`;
   };
+  const expectedKey = () => (document.querySelector(`[data-role-row="${roleSel.value}"] [data-browser-key]`) || {}).dataset?.expect || "";
   async function checkKey() {
     const note = document.getElementById("key-note");
     btn.textContent = label();
+    const expect = expectedKey();
+    if (isPasskey(expect)) {
+      // The contract names a passkey: the device that holds it signs; nothing is stored in this browser.
+      const who = names[roleSel.value];
+      const cell = document.querySelector(`[data-role-row="${roleSel.value}"] [data-browser-key]`);
+      const here = passkeyInfo(expect).origin === location.origin;
+      const ok = here && passkeyReady();
+      cell.textContent = ok ? `${passkeyLabel(expect)}: your device will ask for it` : (here ? "this browser cannot use passkeys" : `enrolled on ${passkeyInfo(expect).origin}; open this page there`);
+      cell.dataset.state = ok ? "ok" : "bad";
+      if (cell.previousElementSibling) cell.previousElementSibling.textContent = "Passkey on this device";
+      document.getElementById("sign-text-label").textContent = "Your passkey signs the SHA-256 of this exact text";
+      btn.disabled = !ok;
+      btn.textContent = ok ? `${label()} with passkey` : label();
+      note.textContent = ok ? `The contract names ${who}'s passkey. One check of your fingerprint, face or PIN signs the text above.` : `Signing with ${who}'s passkey is not possible on this page.`;
+      document.getElementById("cli-fallback").hidden = true;  // a key file cannot sign for a passkey
+      return;
+    }
+    document.getElementById("cli-fallback").hidden = false;
+    document.getElementById("sign-text-label").textContent = "You are signing this exact text with the key held in this browser";
     if (!webCryptoReady()) {
       note.textContent = "This browser cannot hold an Ed25519 key; use the command line below.";
       btn.disabled = true; document.getElementById("cli-fallback").open = true; return;
@@ -211,11 +231,11 @@ if (btn) {
   btn.addEventListener("click", async () => {
     btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
-    btn.textContent = "Signing in this browser…";
+    btn.textContent = isPasskey(expectedKey()) ? "Waiting for your passkey…" : "Signing in this browser…";
     const role = roleSel.value;
     try {
       const text = document.querySelector(`[data-message-for="${role}"]`).textContent;
-      const signature = await signText(names[role], text);
+      const signature = isPasskey(expectedKey()) ? await signWithPasskey(expectedKey(), text) : await signText(names[role], text);
       const out = await postJson("/human/sign", { hash: panel.dataset.hash, role, signer: names[role], signature });
       say(msg, `Signed. Contract is now ${out.state}.`, "ok");
       msg.focus();

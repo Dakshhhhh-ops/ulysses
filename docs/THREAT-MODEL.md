@@ -15,7 +15,7 @@ container check needs Docker: `ULYSSES_LIVE_DOCKER=1 uv run pytest -q tests/test
 |---|---|---|
 | Contract service (`ulysses serve`) | Flagsmith organisation API key, the service database, the webhook secret | Every Flagsmith write, each only when `core.py`'s checks pass |
 | Agent (scripted or LLM) with the MCP server | `ULYSSES_URL` and `ULYSSES_AGENT_TOKEN` only | Draft, start a signed contract, look, ask for the pre-signed action, read an experiment through the service |
-| Owner and second signer | Their own Ed25519 private keys (non-extractable in the browser, or an encrypted file in their profile) | Sign a contract, sign an amendment, confirm one fired action |
+| Owner and second signer | Their own Ed25519 private keys (non-extractable in the browser, or an encrypted file in their profile), or a passkey (WebAuthn credential) on their own device | Sign a contract, sign an amendment, confirm one fired action |
 | People with Flagsmith access | Dashboard logins or other API keys | Anything in Flagsmith; Ulysses detects and records it, it cannot stop it |
 
 ## Attacks, defences and tests
@@ -77,6 +77,21 @@ container check needs Docker: `ULYSSES_LIVE_DOCKER=1 uv run pytest -q tests/test
 | Whoever opens an enrolment link first, for a name already registered, replaces the owner's key (enrolment upserted) | Enrolment never replaces a key (the store refuses to); a new key for a registered name needs a rotation signed by the current key | `test_enrolment_link_cannot_replace_an_existing_signers_key` (**fixed**: enrolment upserted the key) |
 | Use an enrolment link days later, twice, or let a link preview spend it | Links expire after `ULYSSES_ENROL_TTL_SECONDS` (default 15 minutes) and are single-use; GET only shows the page, the POST carrying the public key spends it; the token is 256 random bits and only its SHA-256 is stored | `test_enrolment_link_expires`, `test_enrolment_link_get_shows_the_page_and_only_the_post_spends_it`, `test_enrolment_token_is_not_kept_in_the_database_in_the_clear` (**fixed**: links never expired and the token was stored in the clear) |
 | Rotate someone's key without their old key, or replay a genuine rotation after they rotated back | `POST /human/rotate` needs a signature by the current key over `ulysses/v1/rotate-key`, the name, the old key, the new key and the count of earlier rotations; each rotation is recorded with that signature (`/api/signers/events`) and exported in the audit bundle, where `ulysses verify` checks it | `test_key_rotation_needs_the_old_keys_signature_and_is_recorded`, `test_key_rotation_is_in_the_audit_bundle_and_verifies` |
+
+### Passkeys (WebAuthn signer keys)
+
+A signer's key may be a passkey instead of an Ed25519 key (`ulysses/passkey.py`, `docs/PASSKEYS.md`). The contract names it as `webauthn:<canonical JSON of the COSE public key, credential id, rp id and origin>`, so the contract hash covers all four. Tests are in `tests/test_passkey.py` (software authenticator) and `tests/test_passkey_browser.py` (Chromium's virtual authenticator; skipped without Playwright).
+
+| Attack | Defence | Test |
+|---|---|---|
+| Use a passkey assertion made for one text as a signature over another (another contract, role, look or action) | The challenge must be SHA-256 of exactly the canonical text the Ed25519 path signs (`signing.contract_message`, `confirm_message`, ...); the verifier recomputes it from the message and compares | `test_challenge_is_sha256_of_exactly_the_signed_text`, `test_tampered_challenge_is_refused` |
+| A phishing site at another origin, or another relying party, collects an assertion over the right text | `clientDataJSON.origin` must equal the origin stored in the key; `authenticatorData` must start with SHA-256 of the key's rp id; `crossOrigin: true` is refused | `test_wrong_origin_is_refused`, `test_wrong_rp_id_type_flags_and_cross_origin_are_refused`, `test_service_refuses_wrong_origin_and_tampered_challenge` |
+| An assertion without user verification (a touch with no fingerprint, face or PIN), or a registration response passed off as an assertion | UP and UV flags must both be set; `type` must be `webauthn.get`; attested credential data in an assertion is refused | `test_wrong_rp_id_type_flags_and_cross_origin_are_refused` |
+| Replay an earlier assertion, or use a cloned authenticator | The service keeps the last signature counter it accepted per passkey and refuses one that does not rise; `ulysses verify` checks that counters rise along the bundle's order. An authenticator that reports 0 every time (many synced passkeys do) gets no clone detection from this, and the verifier line says so | `test_service_refuses_a_replayed_counter`, `test_passkey_bundle_with_a_replayed_counter_fails`, `test_authenticator_without_a_counter_is_accepted` |
+| Two spellings of one key (key comparisons are string comparisons) | A key string is accepted only in its canonical form | `test_key_string_has_one_canonical_form_and_is_validated` |
+| Enrol a passkey on someone else's enrolment link from another origin, or with a challenge from another link | The registration's challenge must be SHA-256 of `ulysses/v1/enrol-passkey\n<token>`, its origin must equal the request's `Origin` (or `ULYSSES_WEBAUTHN_ORIGIN`), and the link stays single-use and expiring as for any key | `test_registration_builds_the_key_and_checks_the_ceremony`, `test_enrol_passkey_over_http_then_sign_and_tap` |
+
+The attestation statement is not verified: the enrolment link authorises a key, as it does for a browser Ed25519 key, so nothing proves which authenticator model holds a passkey or that it is hardware-bound. The challenge is the hash of the message, not a server nonce, so a passkey signature proves the same thing an Ed25519 signature does (this key signed this text) and is no fresher than one; the per-proposal idempotence and the purpose prefixes above stop the replays that matter, and the counter adds clone detection where the authenticator keeps one.
 
 ### The response guard
 
@@ -176,6 +191,8 @@ holder read the card until it expires, never sign or confirm.
   user has the Flagsmith key and the database, and can do anything.
 - Signers keep their private keys. A stolen signing key is the signer: Ulysses checks signatures, not
   intent.
+- A passkey is as strong as the device and account that hold it. A synced passkey (iCloud Keychain, Google
+  Password Manager, a password manager) can be used from any device signed in to that account.
 - Flagsmith reports results and experiment state honestly. Ulysses reads Flagsmith's chance to win and
   its experiment status; it does not recompute them from raw events.
 - People with Flagsmith access are outside the contract. Ulysses cannot stop a dashboard change; it

@@ -62,7 +62,7 @@
     {%- for r in roles %}
     <div class="who-row" data-role-row="{{ r }}"{% if not loop.first %} hidden{% endif %}>
       <dt>Signer</dt><dd><strong>{{ keys[r].name }}</strong> ({{ r | replace('_', ' ') }})</dd>
-      <dt>Key named in the contract</dt><dd class="mono" title="{{ keys[r].key }}">ed25519 {{ keys[r].fp }}</dd>
+      <dt>Key named in the contract</dt><dd class="mono" title="{{ keys[r].key }}">{{ keys[r].label or ('ed25519 ' ~ keys[r].fp) }}</dd>
       <dt>Key in this browser</dt><dd class="mono" data-browser-key="{{ keys[r].name }}" data-expect="{{ keys[r].key }}">checking…</dd>
     </div>
     {%- endfor %}
