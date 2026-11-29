@@ -1,0 +1,78 @@
+name: Check action
+
+# Runs the repo's own `check` action (check/action.yml) against a real, stock Flagsmith: the repo's
+# docker-compose Flagsmith, one started experiment with a planted real effect and synthetic identities sent
+# through the official Flagsmith Python SDK, and Flagsmith's own refreshed results.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-action:
+    name: uses ./check against a real Flagsmith experiment
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ULYSSES_FLAGSMITH_PORT: "8280"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      - name: Start the repo's Flagsmith
+        run: docker compose -p ulysses up -d
+
+      # Signs up the first user, creates an organisation and admin key, creates and starts the experiment,
+      # sends the traffic, refreshes the results. The key is masked and passed on as a step output.
+      - name: Experiment with results (fixture)
+        id: fixture
+        run: uv run python scripts/ci_check_fixture.py --flagsmith http://localhost:8280 --per-arm 300 --wait 600
+
+      - name: Ulysses check (the action under test)
+        id: check
+        uses: ./check
+        env:
+          FLAGSMITH_API_KEY: ${{ steps.fixture.outputs.api-key }}
+        with:
+          flagsmith-url: http://localhost:8280
+          environment: ${{ steps.fixture.outputs.environment }}
+          experiment: ${{ steps.fixture.outputs.experiment }}
+          planned-per-arm: ${{ steps.fixture.outputs.planned-per-arm }}
+          # Report only: the next step asserts on the outputs. The planted effect (10% vs 40% purchases at
+          # 300 identities per arm, the planned size) is expected to come out trustworthy.
+          fail-on: none
+
+      - name: Assert the action's outputs
+        env:
+          VERDICT: ${{ steps.check.outputs.verdict }}
+          EXIT_CODE: ${{ steps.check.outputs.exit-code }}
+          TRUSTWORTHY: ${{ steps.check.outputs.trustworthy-treatments }}
+          TOO_EARLY: ${{ steps.check.outputs.too-early-treatments }}
+        run: |
+          echo "verdict=$VERDICT exit-code=$EXIT_CODE trustworthy=[$TRUSTWORTHY] too-early=[$TOO_EARLY]"
+          # Each step has its own summary file; the check step's table is on the run's summary page.
+          echo "job summary file (this step): $GITHUB_STEP_SUMMARY"
+          [ -n "$VERDICT" ] || { echo "::error::the verdict output is empty"; exit 1; }
+          [ "$VERDICT" != "error" ] || { echo "::error::the action reported an error"; exit 1; }
+          case "$EXIT_CODE" in
+            ''|*[!0-9]*) echo "::error::exit-code '$EXIT_CODE' is not a number"; exit 1 ;;
+          esac
+          case "$VERDICT" in
+            trustworthy|too-early|guardrail|no-verdict|nothing-winning) ;;
+            *) echo "::error::unknown verdict '$VERDICT'"; exit 1 ;;
+          esac
+          if [ "$VERDICT" != "trustworthy" ]; then
+            echo "::warning::expected verdict trustworthy for the planted effect, got $VERDICT"
+          fi
+
+      - name: Flagsmith logs on failure
+        if: failure()
+        run: docker compose -p ulysses logs --tail 200
+      - name: Remove Flagsmith
+        if: always()
+        run: docker compose -p ulysses down -v
