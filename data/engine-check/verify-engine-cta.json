@@ -1,0 +1,1417 @@
+{
+  "assignments": {
+    "environment_document": {
+      "api_key": "dWHwiwgN2uGhReVGe24rnM",
+      "feature_states": [
+        {
+          "django_id": 960,
+          "enabled": true,
+          "feature": {
+            "id": 227,
+            "name": "ulysses_engine_cta"
+          },
+          "feature_segment": null,
+          "feature_state_value": "classic",
+          "featurestate_uuid": "3819b8c0-bbce-4293-882d-64a8caa9107f",
+          "metadata": {
+            "experiment": {
+              "id": 405,
+              "in_experiment": false,
+              "name": "ulysses verify demo"
+            }
+          },
+          "multivariate_feature_state_values": [
+            {
+              "id": 992,
+              "multivariate_feature_option": {
+                "id": 228,
+                "key": "bold",
+                "value": "bold"
+              },
+              "mv_fs_value_uuid": "cd080a52-f1b8-40d7-855a-aa12ac849374",
+              "percentage_allocation": 0.0
+            }
+          ]
+        }
+      ],
+      "identity_overrides": [],
+      "name": "ulysses-demo",
+      "project": {
+        "id": 1,
+        "name": "lab-reference",
+        "segments": [
+          {
+            "feature_states": [
+              {
+                "django_id": 962,
+                "enabled": true,
+                "feature": {
+                  "id": 227,
+                  "name": "ulysses_engine_cta"
+                },
+                "feature_segment": {
+                  "priority": 0
+                },
+                "feature_state_value": "classic",
+                "featurestate_uuid": "0d0179da-f7df-465e-a597-cd224fb69591",
+                "metadata": {
+                  "experiment": {
+                    "id": 405,
+                    "in_experiment": true,
+                    "name": "ulysses verify demo"
+                  }
+                },
+                "multivariate_feature_state_values": [
+                  {
+                    "id": 994,
+                    "multivariate_feature_option": {
+                      "id": 228,
+                      "key": "bold",
+                      "value": "bold"
+                    },
+                    "mv_fs_value_uuid": "7b7d6fe4-525e-4668-bc0e-9cb5341da147",
+                    "percentage_allocation": 50.0
+                  }
+                ]
+              }
+            ],
+            "id": 434,
+            "name": "experiment-405-rollout",
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "operator": "PERCENTAGE_SPLIT",
+                    "property_": "$.identity.key",
+                    "value": "100.0"
+                  }
+                ],
+                "rules": [],
+                "type": "ALL"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "exposures": [
+      {
+        "identity": "verify-405-0",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-1",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-2",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-3",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-4",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-5",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-6",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-7",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-8",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-9",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-10",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-11",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-12",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-13",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-14",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-15",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-16",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-17",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-18",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-19",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-20",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-21",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-22",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-23",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-24",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-25",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-26",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-27",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-28",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-29",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-30",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-31",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-32",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-33",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-34",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-35",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-36",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-37",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-38",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-39",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-40",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-41",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-42",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-43",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-44",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-45",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-46",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-47",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-48",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-49",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-50",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-51",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-52",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-53",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-54",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-55",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-56",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-57",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-58",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-59",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-60",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-61",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-62",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-63",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-64",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-65",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-66",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-67",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-68",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-69",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-70",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-71",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-72",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-73",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-74",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-75",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-76",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-77",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-78",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-79",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-80",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-81",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-82",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-83",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-84",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-85",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-86",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-87",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-88",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-89",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-90",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-91",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-92",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-93",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-94",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-95",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-96",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-97",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-98",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-99",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-100",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-101",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-102",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-103",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-104",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-105",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-106",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-107",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-108",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-109",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-110",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-111",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-112",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-113",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-114",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-115",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-116",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-117",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-118",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-119",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-120",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-121",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-122",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-123",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-124",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-125",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-126",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-127",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-128",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-129",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-130",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-131",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-132",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-133",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-134",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-135",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-136",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-137",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-138",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-139",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-140",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-141",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-142",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-143",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-144",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-145",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-146",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-147",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-148",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-149",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-150",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-151",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-152",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-153",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-154",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-155",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-156",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-157",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-158",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-159",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-160",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-161",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-162",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-163",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-164",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-165",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-166",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-167",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-168",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-169",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-170",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-171",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-172",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-173",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-174",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-175",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-176",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-177",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-178",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-179",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-180",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-181",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-182",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-183",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-184",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-185",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-186",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-187",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-188",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-189",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-190",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-191",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-192",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-193",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-194",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-195",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-196",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-197",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-198",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-199",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-200",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-201",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-202",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-203",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-204",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-205",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-206",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-207",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-208",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-209",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-210",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-211",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-212",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-213",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-214",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-215",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-216",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-217",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-218",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-219",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-220",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-221",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-222",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-223",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-224",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-225",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-226",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-227",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-228",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-229",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-230",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-231",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-232",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-233",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-234",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-235",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-236",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-237",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-238",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-239",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-240",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-241",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-242",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-243",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-244",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-245",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-246",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-247",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-248",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-249",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-250",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-251",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-252",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-253",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-254",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-255",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-256",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-257",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-258",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-259",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-260",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-261",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-262",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-263",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-264",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-265",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-266",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-267",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-268",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-269",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-270",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-271",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-272",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-273",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-274",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-275",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-276",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-277",
+        "served": "control"
+      },
+      {
+        "identity": "verify-405-278",
+        "served": "bold"
+      },
+      {
+        "identity": "verify-405-279",
+        "served": "control"
+      }
+    ],
+    "flag": "ulysses_engine_cta",
+    "identities_recorded": 280,
+    "recorded_with": "flagsmith-flag-engine 11.1.2",
+    "source": "the environment document the Flagsmith Python SDK fetched for local evaluation (GET /api/v1/environment-document/), pruned to the flag"
+  },
+  "contracts": [
+    {
+      "hash": "sha256:d3fb733a1a84d41898d94f0d2b165cca046a19baf493e78256bd377fcf92e92d",
+      "signatures": [
+        {
+          "role": "owner",
+          "signature": "wdJCReBbpyTva3/3TfsqSu4O5sx1DwuJhPihILJ8wUFYvsJ+dHjwV0WoaVlnJGYjmfGGLlNMXJavz2CjwzqBBQ==",
+          "signer": "verify-owner"
+        }
+      ],
+      "toml": "# Ulysses stop contract.\n# Sign it before the experiment starts. Its hash is written into the\n# experiment's hypothesis field in Flagsmith. Editing any value changes the\n# hash, and a changed contract needs fresh signatures.\n\nulysses_contract = 2\nhypothesis = \"Verification demo: synthetic identities with a planted effect.\"\nguardrails = [\n    { name = \"ulysses_refund_request\", direction = \"not_increase\", alpha = 0.01 },\n]\nrequire_guardrail_results_to_ship = true\n\n[experiment]\nproject = 0\nenvironment = \"dWHwiwgN2uGhReVGe24rnM\"\nexperiment = 405\nflag = \"ulysses_engine_cta\"\ncontrol = \"control\"\ntreatment = \"bold\"\n\n[primary_metric]\nname = \"ulysses_purchase\"\ndirection = \"increase\"\n\n[horizon]\nidentities_per_arm = 100\nlooks = 2\nmin_minutes_between_looks = 5\n\n[boundary]\nspending = \"lan_demets_obrien_fleming\"\nalpha = 0.05\nsides = \"two_sided\"\nplanned = [\n    { look = 1, fraction = 0.5, identities_per_arm = 50, z = 2.9626, chance_to_win = 0.998475 },\n    { look = 2, fraction = 1.0, identities_per_arm = 100, z = 1.9686, chance_to_win = 0.9755 },\n]\n\n[actions]\nwin = \"ship_treatment\"\nloss = \"keep_control\"\nhorizon = \"keep_control\"\nguardrail_breach = \"keep_control\"\n\n[owner]\nname = \"verify-owner\"\npublic_key = \"ed25519:BzUyLSMBUgn+vYc8CQG6hmJGHo5GJqMAS3pgy/vWVIw=\"\n\n[second_signer]\nname = \"verify-second\"\npublic_key = \"ed25519:/PDrykBUvTMQtMJzqQINWZ0bnkPHimKl3LNI/3p3Wo0=\"\n\n[validity]\nstart_within_days = 30\n\n[design]\nbaseline_rate = 0.2\nmin_relative_lift = 1.0\npower = 0.8\noverride_reason = \"Verification demo only: 100 synthetic identities per arm, two looks, a planted effect. Far below the service's policy on purpose; not an experiment design.\"\n\n[sample_ratio]\np_threshold = 0.001\nmin_total = 100\n\n[sample_ratio.split]\nbold = 50.0\ncontrol = 50.0\n\n[health]\nblock_ship_when_unhealthy = true\n"
+    }
+  ],
+  "deviations": [],
+  "experiment": {
+    "environment": "dWHwiwgN2uGhReVGe24rnM",
+    "experiment_id": 405
+  },
+  "exported_by": "ulysses 0.1.0 export-bundle",
+  "flagsmith_final": {
+    "flag": "ulysses_engine_cta",
+    "hypothesis": "Verification demo: synthetic identities with a planted effect.\n[Ulysses] Governed by stop contract sha256:d3fb733a1a84d41898d94f0d2b165cca046a19baf493e78256bd377fcf92e92d (owner verify-owner; amendments need verify-second). Stop rule: Lan-DeMets O'Brien-Fleming, alpha 0.05 two-sided, up to 2 looks, horizon 100 identities per arm.\n[Ulysses] Contract d3fb733a1a84 fired: win. Executed 'ship treatment' after the owner's signed confirmation; flag ulysses_engine_cta now serves bold to everyone.",
+    "rollout_decision": "variant",
+    "rollout_variant": 228,
+    "source": "read from Flagsmith's experiment endpoint at export",
+    "status": "completed",
+    "variations": [
+      {
+        "key": "control",
+        "option_id": null
+      },
+      {
+        "key": "bold",
+        "option_id": 228
+      }
+    ]
+  },
+  "key_rotations": [],
+  "looks": [
+    {
+      "contract_hash": "sha256:d3fb733a1a84d41898d94f0d2b165cca046a19baf493e78256bd377fcf92e92d",
+      "flagsmith": {
+        "identities": {
+          "bold": 77,
+          "control": 63
+        },
+        "metrics": {
+          "ulysses_purchase": {
+            "chance_to_win": 0.9907893369323861,
+            "direction": "up",
+            "lift": 4.215909090909091
+          },
+          "ulysses_purchase@bold": {
+            "chance_to_win": 0.9907893369323861,
+            "direction": "up",
+            "lift": 4.215909090909091
+          },
+          "ulysses_refund_request": {
+            "chance_to_win": 0.3266311994212937,
+            "direction": "down",
+            "lift": 0.19008264462809932
+          },
+          "ulysses_refund_request@bold": {
+            "chance_to_win": 0.3266311994212937,
+            "direction": "down",
+            "lift": 0.19008264462809932
+          }
+        },
+        "srm_p_value": null
+      },
+      "id": "L0001-e1c23e9a",
+      "recorded": {
+        "action": null,
+        "boundary_chance": 0.9952557111673479,
+        "boundary_z": 2.5939,
+        "chance_to_win": 0.9907893369323861,
+        "counted": true,
+        "fraction": 0.63,
+        "guardrail": null,
+        "guardrails": [
+          {
+            "boundary_z": 2.4404,
+            "chance_worse": 0.6733688005787063,
+            "name": "ulysses_refund_request",
+            "state": "pass"
+          }
+        ],
+        "identities_per_arm": 63,
+        "look_number": 1,
+        "outcome": "hold"
+      },
+      "seq": 1
+    },
+    {
+      "contract_hash": "sha256:d3fb733a1a84d41898d94f0d2b165cca046a19baf493e78256bd377fcf92e92d",
+      "flagsmith": {
+        "identities": {
+          "bold": 159,
+          "control": 121
+        },
+        "metrics": {
+          "ulysses_purchase": {
+            "chance_to_win": 0.9997727020344949,
+            "direction": "up",
+            "lift": 3.285666997682886
+          },
+          "ulysses_purchase@bold": {
+            "chance_to_win": 0.9997727020344949,
+            "direction": "up",
+            "lift": 3.285666997682886
+          },
+          "ulysses_refund_request": {
+            "chance_to_win": 0.30350651800561335,
+            "direction": "down",
+            "lift": 0.16153591525984762
+          },
+          "ulysses_refund_request@bold": {
+            "chance_to_win": 0.30350651800561335,
+            "direction": "down",
+            "lift": 0.16153591525984762
+          }
+        },
+        "srm_p_value": null
+      },
+      "id": "L0002-d86047d8",
+      "recorded": {
+        "action": "ship_treatment",
+        "boundary_chance": 0.9771195339164029,
+        "boundary_z": 1.9976,
+        "chance_to_win": 0.9997727020344949,
+        "counted": true,
+        "fraction": 1.0,
+        "guardrail": null,
+        "guardrails": [
+          {
+            "boundary_z": 2.6515,
+            "chance_worse": 0.6964934819943867,
+            "name": "ulysses_refund_request",
+            "state": "pass"
+          }
+        ],
+        "identities_per_arm": 121,
+        "look_number": 2,
+        "outcome": "win"
+      },
+      "seq": 2
+    }
+  ],
+  "note": "Ulysses verification bundle. Check it with `ulysses verify --bundle <this file>`: no service and no Flagsmith needed. It holds no timestamps and no keys other than the signers' public keys.",
+  "outcomes": [
+    {
+      "action": "ship_treatment",
+      "authorised_by": "owner_tap",
+      "confirm_signature": "p23z3jknEi6gZQPQXEhxI2243iJyNeKMRDeUK+qtH9yE2X6dVBDwDqxPFBJC3jZCIRqoNF3XoJAnBnHKKLFGBw==",
+      "confirm_signer": "verify-owner",
+      "contract_hash": "sha256:d3fb733a1a84d41898d94f0d2b165cca046a19baf493e78256bd377fcf92e92d",
+      "id": "P-4ec3697abf9b",
+      "look_id": "L0002-d86047d8",
+      "outcome": "win",
+      "result": {
+        "authorised_by": "owner_tap",
+        "authorised_text": "confirmed by verify-owner's signed tap",
+        "feature_health": {
+          "action": "ship_treatment",
+          "environment": "ulysses-demo",
+          "events_for_flag": 0,
+          "feature_id": 227,
+          "rule": "block_ship_when_unhealthy",
+          "state": "healthy",
+          "unhealthy": []
+        },
+        "flag": "ulysses_engine_cta",
+        "flagsmith": {
+          "request": {
+            "rollout_decision": "variant",
+            "rollout_variant": 228
+          },
+          "response_status": "completed"
+        },
+        "serving": "bold"
+      },
+      "state": "executed"
+    }
+  ],
+  "public_keys": {
+    "verify-owner": "ed25519:BzUyLSMBUgn+vYc8CQG6hmJGHo5GJqMAS3pgy/vWVIw=",
+    "verify-second": "ed25519:/PDrykBUvTMQtMJzqQINWZ0bnkPHimKl3LNI/3p3Wo0="
+  },
+  "traffic": {
+    "detail": "identities sent by scripts/verify_live_run.py with a planted effect; Flagsmith assigns the variations",
+    "kind": "synthetic"
+  },
+  "ulysses_bundle": 1
+}

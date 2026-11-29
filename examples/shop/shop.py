@@ -48,6 +48,16 @@ flagsmith = Flagsmith(
                                                 flush_interval_seconds=2.0),
 )
 
+# Opt-in: ULYSSES_EXPOSURE_LOG=<path> records which variation each visitor was served and the environment document
+# this SDK client evaluated it with, for `ulysses export-bundle --exposures <path>` and the engine check.
+RECORDER = None
+if os.environ.get("ULYSSES_EXPOSURE_LOG"):
+    from ulysses import assignment
+
+    RECORDER = assignment.SdkExposureRecorder(
+        flagsmith, FLAG, assignment.ExposureLog(os.environ["ULYSSES_EXPOSURE_LOG"]),
+        "the environment document the shop's Flagsmith Python SDK fetched for local evaluation, pruned to the flag")
+
 app = FastAPI(title="Ulysses demo shop")
 
 STYLES = {
@@ -60,6 +70,8 @@ def cta_for(visitor: str) -> tuple[str, str]:
     flag = flagsmith.get_experiment_flag(FLAG, identifier=visitor)
     value = str(flag.value) if flag.enabled and flag.value else "classic"
     variant = getattr(flag, "variant", None) or ("bold" if value == "bold" else "control")
+    if RECORDER is not None:
+        RECORDER.served(visitor, getattr(flag, "variant", None))
     return value, variant
 
 

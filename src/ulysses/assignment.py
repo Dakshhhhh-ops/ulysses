@@ -176,24 +176,84 @@ class ExposureLog:
             f.write(json.dumps(row) + "\n")
 
 
-def load_exposures(path: str | Path) -> dict | None:
-    """The bundle's ``assignments`` section from an exposure log, or None when there is no log."""
+def load_exposures(path: str | Path, max_identities: int | None = None) -> dict | None:
+    """The bundle's ``assignments`` section from an exposure log, or None when there is no log (or no identity).
+
+    A log can hold more than one document: a recorder writes a new one whenever the flag's part of the document
+    changes (an experiment's weights moved, or it completed). Each identity is then checked against the document
+    recorded before it (``document``: its index in ``environment_documents``). ``max_identities`` keeps an evenly
+    spaced subset, to keep a bundle small; ``identities_recorded`` says how many there were."""
     p = Path(path)
     if not p.exists():
         return None
-    out: dict[str, Any] = {"environment_document": None, "flag": None, "source": None, "exposures": []}
+    docs: list[dict] = []
+    flag = source = None
+    rows: list[dict] = []
     for line in p.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         row = json.loads(line)
         if "environment_document" in row:
-            # The latest document recorded before these identities; a log normally holds one.
-            out.update(environment_document=row["environment_document"], flag=row.get("flag"),
-                       source=row.get("source"))
+            if not docs or docs[-1] != row["environment_document"]:
+                docs.append(row["environment_document"])
+            flag, source = row.get("flag") or flag, row.get("source") or source
         elif "identity" in row:
-            out["exposures"].append({k: row[k] for k in ("identity", "served", "traits") if k in row})
-    out["recorded_with"] = engine_label()
+            r = {k: row[k] for k in ("identity", "served", "traits") if k in row}
+            if docs:
+                r["document"] = len(docs) - 1
+            rows.append(r)
+    if not rows:
+        return None
+    total = len(rows)
+    if max_identities and total > max_identities:
+        step = total / max_identities
+        rows = [rows[int(i * step)] for i in range(max_identities)]
+    out: dict[str, Any] = {"flag": flag, "source": source, "identities_recorded": total, "exposures": rows,
+                           "recorded_with": engine_label()}
+    if len(docs) == 1:
+        out["environment_document"] = docs[0]
+        for r in rows:
+            r.pop("document", None)
+    else:
+        out["environment_documents"] = docs
     return out
+
+
+class SdkExposureRecorder:
+    """Records, from an app's own ``flagsmith`` SDK client in local evaluation, which variation each identity was
+    served and the environment document the SDK evaluated it with (the exact one it fetched, pruned to the flag).
+
+    Opt-in: wrap a client with ``SdkExposureRecorder(sdk, flag, log)`` and call ``served(identity, variant)``
+    after each ``get_experiment_flag``. The client's document fetch is wrapped so the recorder sees what the SDK
+    sees; a new document row is written only when the flag's part of it changes."""
+
+    def __init__(self, sdk: Any, flag: str, log: ExposureLog, source: str):
+        import threading
+
+        self.sdk, self.flag, self.log, self.source = sdk, flag, log, source
+        self._lock = threading.Lock()
+        self._doc: dict | None = None
+        self._written: dict | None = None
+        fetch = sdk._get_json_response
+
+        def recording_fetch(url, method, *args, **kw):
+            data = fetch(url, method, *args, **kw)
+            if url == getattr(sdk, "environment_url", None) and isinstance(data, dict):
+                self._doc = data
+            return data
+
+        sdk._get_json_response = recording_fetch
+        if not getattr(sdk, "offline_mode", False):
+            sdk.update_environment()  # the first fetch ran before the wrap
+
+    def served(self, identity: str, variant: str | None, traits: dict | None = None) -> None:
+        with self._lock:
+            if self._doc is not None:
+                pruned = prune_document(self._doc, self.flag)
+                if pruned != self._written:
+                    self.log.document(self._doc, self.flag, self.source)
+                    self._written = pruned
+            self.log.served(identity, variant, traits)
 
 
 # ============================================================================ checks
@@ -220,10 +280,13 @@ def check_exposures(section: Any, flag: str | None, add: Callable[[str, str, str
                         "not which identity was served which arm, so Flagsmith's assignment cannot be re-derived "
                         f"with {label} from it")
         return
+    docs = section.get("environment_documents")
     doc = section.get("environment_document")
+    if not isinstance(docs, list) or not docs:
+        docs = [doc] if isinstance(doc, dict) else []
     flag = section.get("flag") or flag
     rows = section["exposures"]
-    if not isinstance(doc, dict) or not flag:
+    if not docs or not all(isinstance(d, dict) for d in docs) or not flag:
         add(INFO, name, f"{len(rows)} identities are recorded but no environment document, so the engine has "
                         "nothing to evaluate them against")
         return
@@ -232,20 +295,37 @@ def check_exposures(section: Any, flag: str | None, add: Callable[[str, str, str
         return
     mismatches, counts = [], {}
     for r in rows:
-        got = evaluate(doc, flag, str(r.get("identity")), r.get("traits"))
+        i = r.get("document", 0)
+        if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(docs):
+            mismatches.append((r.get("identity"), r.get("served"), "no such recorded document"))
+            continue
+        got = evaluate(docs[i], flag, str(r.get("identity")), r.get("traits"))
         arm = got["variant"]
         counts[arm] = counts.get(arm, 0) + 1
         if arm != r.get("served"):
             mismatches.append((r.get("identity"), r.get("served"), arm))
     n = len(rows)
     split = ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: str(kv[0])))
-    where = f"Flagsmith's own engine ({label}, offline, from the recorded environment document)"
+    what = "the recorded environment document" if len(docs) == 1 else f"the {len(docs)} recorded environment documents"
+    where = f"Flagsmith's own engine ({label}, offline, from {what})"
+    total = section.get("identities_recorded")
+    if isinstance(total, int) and not isinstance(total, bool) and total > n:
+        where += f"; the bundle keeps an evenly spaced {n} of the {total} identities recorded"
     if mismatches:
         shown = "; ".join(f"{i}: Flagsmith served {s!r}, engine gives {e!r}" for i, s, e in mismatches[:10])
         more = f" (and {len(mismatches) - 10} more)" if len(mismatches) > 10 else ""
         add("FAIL", name, f"{n - len(mismatches)} of {n} identities match {where}; mismatches: {shown}{more}")
     else:
         add("PASS", name, f"{n} of {n} identities match {where}: {split}")
+
+
+def bundle_assignment_check(bundle: dict, add: Callable[[str, str, str], None]) -> None:
+    """The ``identity assignment`` line for ``ulysses verify --bundle``: the bundle's ``assignments`` section
+    (written by ``export_bundle`` when the run recorded an exposure log), checked by ``check_exposures``."""
+    if "assignments" not in bundle:
+        return  # no line at all: a bundle without recorded identities prints exactly what it printed before
+    final = bundle.get("flagsmith_final") if isinstance(bundle.get("flagsmith_final"), dict) else {}
+    check_exposures(bundle.get("assignments"), final.get("flag"), add)
 
 
 def check_read_back(add: Callable[[str, str, str], None], name: str, ship: str, flag: str, result: dict | None,

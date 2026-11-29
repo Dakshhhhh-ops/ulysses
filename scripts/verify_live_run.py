@@ -20,17 +20,24 @@ is signed with an override reason saying so. It demonstrates verification on
 Flagsmith's real endpoints, not an experiment result.
 
     uv run python scripts/verify_live_run.py
+
+With ``--flag ulysses_engine_cta --record-exposures --bundle-out data/engine-check/verify-engine-cta.json`` it also records,
+from the SDK client itself, which variation each identity was served and the environment document the SDK
+evaluated it with (``assignment.SdkExposureRecorder``), so the exported bundle carries an ``assignments``
+section and ``ulysses verify --bundle`` re-derives every identity's variation with flagsmith-flag-engine.
 """
 
 from __future__ import annotations
 
+import argparse
 import random
+import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-from ulysses import lab, signing
+from ulysses import assignment, lab, signing
 from ulysses.core import Settings, Ulysses
 from ulysses.flagsmith.rest import RestFlagsmith
 from ulysses.service import sources
@@ -43,12 +50,14 @@ RATES = {"control": 0.20, "bold": 0.70}
 REFUND = 0.20
 
 
-def send(sdk, eid: int, start: int, count: int, rng: random.Random) -> dict:
+def send(sdk, eid: int, start: int, count: int, rng: random.Random, recorder=None) -> dict:
     served = {"control": 0, "bold": 0}
     for i in range(start, start + count):
         ident = f"verify-{eid}-{i}"
         fl = sdk.get_experiment_flag(FLAG, identifier=ident)
         v = getattr(fl, "variant", None)
+        if recorder is not None:
+            recorder.served(ident, v)
         if v not in served:
             continue
         served[v] += 1
@@ -61,6 +70,15 @@ def send(sdk, eid: int, start: int, count: int, rng: random.Random) -> dict:
 
 
 def main() -> int:
+    global FLAG, RUN
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--flag", default=FLAG)
+    ap.add_argument("--run-dir", default=str(RUN))
+    ap.add_argument("--record-exposures", action="store_true",
+                    help="record identity -> variation and the SDK's environment document for the engine check")
+    ap.add_argument("--bundle-out", help="also copy the exported bundle here")
+    args = ap.parse_args()
+    FLAG, RUN = args.flag, Path(args.run_dir)
     load_dotenv()
     cfg = lab.LabConfig.from_env()
     demo = lab.setup_demo(cfg)
@@ -74,7 +92,7 @@ def main() -> int:
     env, eid = demo["environment_key"], int(exp["id"])
     RUN.mkdir(parents=True, exist_ok=True)
     db = RUN / "ulysses.db"
-    for p in (db, RUN / sources.FILE):
+    for p in (db, RUN / sources.FILE, assignment.exposure_log_path(db, env, eid)):
         if p.exists():
             p.unlink()
     store = Store(db)
@@ -103,12 +121,18 @@ def main() -> int:
                     event_processor_config=EventProcessorConfig(events_api_url=cfg.api_url + "/api/",
                                                                 flush_interval_seconds=1.0))
     time.sleep(3)
+    recorder = None
+    if args.record_exposures:
+        recorder = assignment.SdkExposureRecorder(
+            sdk, FLAG, assignment.ExposureLog(assignment.exposure_log_path(db, env, eid)),
+            "the environment document the Flagsmith Python SDK fetched for local evaluation "
+            "(GET /api/v1/environment-document/), pruned to the flag")
     rng = random.Random(eid)
     sent = 0
     fired = None
     try:
         for attempt in range(6):
-            served = send(sdk, eid, sent, 140, rng)
+            served = send(sdk, eid, sent, 140, rng, recorder)
             sent += 140
             time.sleep(8)
             out = svc.look(h)
@@ -141,6 +165,10 @@ def main() -> int:
     # started the experiment under. Unpinned, the same bundle must come out CONSISTENT (unpinned), exit 2.
     unpinned = subprocess.run([*cli, "verify", "--bundle", str(bundle)])
     offline = subprocess.run([*cli, "verify", "--bundle", str(bundle), "--expect-hash", h])
+    if args.bundle_out:
+        Path(args.bundle_out).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(bundle, args.bundle_out)
+        print(f"bundle copied to {args.bundle_out}")
     print(f"live verify exit {live.returncode}; offline unpinned exit {unpinned.returncode}; "
           f"offline pinned exit {offline.returncode}")
     return 0 if live.returncode == 0 and unpinned.returncode == 2 and offline.returncode == 0 else 1
