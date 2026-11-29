@@ -32,17 +32,6 @@
   --e-snap: cubic-bezier(0.65, 0, 0.35, 1); --e-out: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --paper: #101315; --sheet: #171B1E; --enamel: #262B2F; --enamel-in: #1E2226;
-    --ink: #ECE8DE; --graphite: #A7ADB3; --rule: #6B7279; --hairline: #2E3439;
-    --contract: #7FA7E0; --flagsmith: #A88BFF; --win: #6CC08A; --loss: #EE8A73; --amber: #E7A656;
-    --on-fill: #101315;
-    --hatch: repeating-linear-gradient(45deg, rgb(236 232 222 / .16) 0 1px, transparent 1px 6px);
-    --hatch-amber: repeating-linear-gradient(45deg, rgb(231 166 86 / .40) 0 1px, transparent 1px 6px);
-    color-scheme: dark;
-  }
-}
 :root[data-theme="dark"] {
   --paper: #101315; --sheet: #171B1E; --enamel: #262B2F; --enamel-in: #1E2226;
   --ink: #ECE8DE; --graphite: #A7ADB3; --rule: #6B7279; --hairline: #2E3439;
