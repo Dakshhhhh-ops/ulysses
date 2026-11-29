@@ -1210,6 +1210,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--name", default="ulysses checkout cta")
     s.add_argument("--hypothesis", default="The bold call to action raises purchases without raising refund requests.")
     s.set_defaults(fn=cmd_lab_experiment)
+
+    from .cost_cli import add_parser as add_cost_parser
+    add_cost_parser(sub)
     return p
 
 

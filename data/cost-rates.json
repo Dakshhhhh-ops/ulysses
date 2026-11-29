@@ -1,0 +1,89 @@
+{
+ "label": "Do-nothing ships per look count, recounted from the per-run calibration export (simulated synthetic units, not user traffic)",
+ "source": {
+  "file": "data/paths-offline.json",
+  "content_sha256": "b7c37c452aa59d9d74288bdeb9dd4ea8a72980e1f62036a0ab26172600f21f51",
+  "seed": 62944,
+  "runs": 100,
+  "stats.py": {
+   "tag": "v2.295.2",
+   "sha256": "97c5ebfca7c81a52ee234af24db5a831ec5f57bc9b461d23b50e5388d83bb880"
+  }
+ },
+ "command": "uv run ulysses cost --recount",
+ "rule": "K looks read the export at every 30/K-th look; first_winning = stop at the first look over 95% (ship) or under 5% (keep control); contract = decision.evaluate on a contract for K looks",
+ "looks": {
+  "1": {
+   "looks": 1,
+   "runs": 100,
+   "first_winning": 4,
+   "contract": {
+    "0.05": 3,
+    "0.1": 4
+   }
+  },
+  "2": {
+   "looks": 2,
+   "runs": 100,
+   "first_winning": 5,
+   "contract": {
+    "0.05": 3,
+    "0.1": 4
+   }
+  },
+  "3": {
+   "looks": 3,
+   "runs": 100,
+   "first_winning": 8,
+   "contract": {
+    "0.05": 3,
+    "0.1": 3
+   }
+  },
+  "5": {
+   "looks": 5,
+   "runs": 100,
+   "first_winning": 8,
+   "contract": {
+    "0.05": 3,
+    "0.1": 3
+   }
+  },
+  "6": {
+   "looks": 6,
+   "runs": 100,
+   "first_winning": 9,
+   "contract": {
+    "0.05": 3,
+    "0.1": 3
+   }
+  },
+  "10": {
+   "looks": 10,
+   "runs": 100,
+   "first_winning": 9,
+   "contract": {
+    "0.05": 3,
+    "0.1": 3
+   }
+  },
+  "15": {
+   "looks": 15,
+   "runs": 100,
+   "first_winning": 11,
+   "contract": {
+    "0.05": 3,
+    "0.1": 3
+   }
+  },
+  "30": {
+   "looks": 30,
+   "runs": 100,
+   "first_winning": 12,
+   "contract": {
+    "0.05": 3,
+    "0.1": 3
+   }
+  }
+ }
+}
