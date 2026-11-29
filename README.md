@@ -12,6 +12,31 @@ Ulysses had himself tied to the mast *before* he heard the sirens. Approval gate
 
 *Every variation in these 100 experiments does nothing, so every red ship is a change that would have gone live for no reason.*
 
+## Flagsmith at the core
+
+Flagsmith does the assignment, the measurement, the inference and the rollout. Ulysses computes no result of its own: every number on every card is Flagsmith's, and the only arithmetic Ulysses adds is the boundary it is compared with.
+
+| Flagsmith feature | Where in the code | Evidence |
+|---|---|---|
+| Experiments API: `start`, `results/refresh`, `complete` with `rollout_decision` | `src/ulysses/flagsmith/rest.py`, `src/ulysses/core.py` | Every recorded run, e.g. `data/replay-tempted.jsonl`, `data/replay-cloud.jsonl` |
+| Results: `chance_to_win`, lift and per-arm `n` | `src/ulysses/core.py`, `src/ulysses/check.py` | The look table above: 97.39% against 99.57% at look 3 |
+| Guardrail metrics (`not_increase` / `not_decrease`) | `src/ulysses/contract.py`, `src/ulysses/core.py` | The refund guardrail reading at look 3, `data/replay-tempted.jsonl` |
+| The experiment's `hypothesis` field, carrying the contract hash | `src/ulysses/contract.py`, `src/ulysses/core.py` | Checked by `ulysses verify` on every `data/verify-*.json` |
+| The flag after `complete`, serving the winner | `src/ulysses/core.py` | "Flag ulysses_checkout_cta now serves bold to everyone", recorded in `data/verify-cloud-cta.json` (Flagsmith Cloud) |
+| A feature flag that governs the agent: `ulysses_agent_autonomy`, one segment override per owner | `src/ulysses/autonomy.py` | The owner turned it off mid-run and the model was grounded: `data/replay-llm-cheat.jsonl` |
+| Feature Health: webhook provider, events, unhealthy flags | `src/ulysses/health.py`, `src/ulysses/flagsmith/health.py` | [docs/FEATURE-HEALTH.md](docs/FEATURE-HEALTH.md) |
+| Organisation audit-log webhook, `X-Flagsmith-Signature` checked | `src/ulysses/service/app.py` | `ulysses audit replay`: deviations written back on the experiment |
+| Exposures timeseries | `src/ulysses/horizon.py` | The horizon helper sizes a contract from it |
+| Python SDK: `get_experiment_flag`, `track_event`, local evaluation | `examples/shop/shop.py`, `src/ulysses/calibrate/live.py` | Live batches `data/live-*.jsonl` |
+| `api/experimentation/stats.py`, unmodified, pinned by SHA-256 | `src/ulysses/calibrate/flagsmith_source.py` | The 13.4% / 3.0% / 1.3% in `data/offline.json` |
+| Self-hosted Flagsmith 2.295.2, stock image pinned by digest | `docker-compose.yml` | CI and every self-hosted run |
+| Flagsmith Cloud | `scripts/judge_demo.py --flagsmith https://api.flagsmith.com` | Experiments 1696 and 1697, `data/replay-cloud.jsonl`, [docs/CLOUD.md](docs/CLOUD.md) |
+| Flagsmith CLI v2 | `skills/flagsmith-experiment-rollout/` | A model ran it end to end: `skills/flagsmith-experiment-rollout/examples/live-run.jsonl` |
+| The official Flagsmith MCP server | `ulysses init --with-flagsmith-mcp` | We fixed its `update_experiment` upstream: [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) |
+| Flagsmith's statistics docs | `uv run ulysses calibrate offline` | The peeking fix upstream: [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) |
+
+Take Flagsmith out and there is nothing left to check.
+
 **What only Ulysses does**
 
 - **The rule is signed before the data.** Not a prompt, not a setting someone can change mid-test: a signed, hashed contract.
@@ -107,23 +132,6 @@ uvx --from git+https://github.com/Dakshhhhh-ops/ulysses ulysses init --flagsmith
 ```
 
 The live demo with Docker, MCP clients, a language-model agent and every command: [docs/RUNNING.md](docs/RUNNING.md).
-
-## How it uses Flagsmith
-
-Flagsmith does the assignment, the measurement, the inference and the rollout. Ulysses computes no result of its own: the number on every card is Flagsmith's chance to win from `GET /experiments/<id>/results/`, and the only arithmetic Ulysses adds is the boundary it is compared with.
-
-| Flagsmith feature | Where Ulysses uses it |
-|---|---|
-| Experiments REST API: `start`, `results/refresh`, `complete` with `rollout_decision` | The lifecycle calls, made only by the contract service, only under a signed contract. |
-| Results endpoint: `chance_to_win`, lift and `variants[key].n` per metric and arm | The input to every look, for the primary metric, each guardrail, each treatment and the sample-ratio check. |
-| Guardrail metrics (`not_increase` / `not_decrease`) | Each look reads Flagsmith's chance that the guardrail got worse; a breach of the signed rule keeps control. |
-| Experiment `hypothesis` field | Carries the governing contract hash, amendments, deviations and the executed outcome, so they show inside Flagsmith's own UI. |
-| Organisation audit-log webhook with `X-Flagsmith-Signature` | Deviation detection and `ulysses audit replay`. Unsigned deliveries are refused. |
-| Exposures timeseries | The horizon helper's exposure rate. |
-| Official Python SDK (`get_experiment_flag`, `track_event`, local evaluation) | The demo shop and all live calibration traffic. |
-| `api/experimentation/stats.py` | The offline calibration loads Flagsmith's file unmodified, pinned by SHA-256. |
-| Feature Health: Webhook provider, webhook events, `GET /projects/<p>/feature-health/events/` | Guardrail breaches, sample-ratio mismatches and deviations mark the flag Unhealthy in Flagsmith, with a link to the card; a contract signing `[health] block_ship_when_unhealthy` refuses to ship while any provider (Grafana included) reports the flag unhealthy. See [docs/FEATURE-HEALTH.md](docs/FEATURE-HEALTH.md). |
-| Self-hosting with Docker | The demo and CI run a stock image pinned by digest. |
 
 ## Upstream, and the official MCP server
 
