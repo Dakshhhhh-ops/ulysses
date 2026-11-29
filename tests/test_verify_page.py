@@ -30,7 +30,8 @@ from .conftest import sign_as, tap
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tests" / "js" / "verify_runner.cjs"
-BUNDLES = sorted((ROOT / "data").glob("verify-*.json"))
+# Passkey-signed bundles are checked by the Python verifier only (the browser verifier is Ed25519-only).
+BUNDLES = sorted(b for b in (ROOT / "data").glob("verify-*.json") if "webauthn:" not in b.read_text(encoding="utf-8"))
 NODE = shutil.which("node")
 PHI = NormalDist().cdf
 

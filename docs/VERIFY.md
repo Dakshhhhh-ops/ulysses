@@ -116,6 +116,8 @@ Try a tampered copy: in look `L0005-03c7ac3c`, change both copies of `"chance_to
 
 ## In a browser, with no install
 
+The browser verifier checks Ed25519 signatures only. A bundle signed with a passkey (`webauthn:` keys, for example `data/verify-real-owner-cta.json`) is checked with `ulysses verify --bundle`, which verifies the passkey assertions offline.
+
 The same checks run in a web page, so someone who will never open a terminal can check a decision too. Load a bundle (drop the file, or open one of the recorded runs embedded in the page), and the page re-derives everything in the browser tab. It parses the contract TOML, puts it in canonical form and hashes it with SHA-256. It checks the Ed25519 signatures on the contract and on the owner's tap: WebCrypto Ed25519 where the browser has it, and the page's own Ed25519 code otherwise. It re-evaluates every look from Flagsmith's recorded numbers with the signed boundary, using the same numerical integration as `boundary.py`, and matches the hash in Flagsmith's hypothesis against the contract text. It prints the same lines and the same verdict as `ulysses verify --bundle`. You can paste the hash you read on the experiment in Flagsmith, or signers' keys, to pin it. "Try a tampered copy" rewrites the fired look's chance to win and checks again.
 
 ```sh

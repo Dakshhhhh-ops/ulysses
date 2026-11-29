@@ -35,7 +35,11 @@ def data_dir() -> Path:
 def committed_bundles(directory: Path | None = None) -> list[Path]:
     """The decision bundles committed in ``data/`` (none when the package runs without the repository)."""
     d = directory or data_dir()
-    return sorted(d.glob(BUNDLE_GLOB)) if d.is_dir() else []
+    if not d.is_dir():
+        return []
+    # The browser verifier checks Ed25519 signatures only; bundles signed with a passkey (webauthn:)
+    # are checked by `ulysses verify`, so the page does not offer them as examples.
+    return sorted(b for b in d.glob(BUNDLE_GLOB) if "webauthn:" not in b.read_text(encoding="utf-8"))
 
 
 def _script(text: str) -> str:
