@@ -4,7 +4,7 @@
 
 ![CI](https://github.com/Dakshhhhh-ops/ulysses/actions/workflows/ci.yml/badge.svg)
 
-**Opened upstream in Flagsmith:** [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) corrects the peeking advice in Flagsmith's statistics docs, and [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) fixes the official MCP server's `update_experiment`.
+**Opened upstream in Flagsmith:** [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) corrects the peeking advice in Flagsmith's statistics docs, and [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) fixes the official MCP server's `update_experiment`. Both are open for review, not merged.
 
 Flagsmith's statistics page tells every user: *"check whenever you like: peeking doesn't inflate your error rate."* The chance to win is a fair number each time you read it, but stopping at the first read over 95% is not. On Flagsmith's own, unmodified `stats.py`, that habit ships a variation that does nothing in **13.4%** of experiments, against 3.9% when read once at the end. A person peeks a few times a day; an agent with Flagsmith access peeks every few minutes and never gets tired.
 
@@ -56,9 +56,11 @@ Ulysses had himself tied to the mast *before* he heard the sirens. Approval gate
 | Experiment 385, look 3: Flagsmith reads 97.39%, "Winning" | would ship `bold`, with about a 94% chance it raises refunds | holds (needs 99.57%); the agent's two ship requests are refused with 403 |
 | Claude Code on Flagsmith Cloud, look 2: 98.69%, "Winning" | would ship at look 2 | holds (needs 99.90%); ships at look 3, after the owner's tap |
 | The owner's part in one 30-look experiment | someone reads Flagsmith's results at every look: 30 reads, each a chance to act on noise | 2 actions: one signature before the start, one signed tap when the rule fires; between them the service keeps the schedule (`ulysses serve --poll`) |
-| A team running 20 experiments a quarter | about 1.3 do-nothing changes shipped a quarter, roughly 16 engineer-days a year | about 0.13, under 2 engineer-days a year |
+| A team running 20 experiments a quarter | about 1.3 do-nothing changes shipped a quarter, roughly 16 engineer-days a year (estimate) | about 0.13, under 2 engineer-days a year (estimate) |
 
-The first two rows need no assumption: of every 100 changes that truly do nothing, about 13 ship at the first "Winning" and about 1 under a contract. The last row assumes half of the variations tested make no real difference, which is conservative: at Microsoft, fewer than a third of ideas tested in controlled experiments moved the metric they were designed to improve ([Kohavi, Bing experimentation](https://blogs.bing.com/search-quality-insights/2013/08/08/large-scale-experimentation-at-bing)). It also assumes 3 engineer-days per wrong change; `ulysses cost` takes your own numbers.
+The first two rows need no assumption: of every 100 changes that truly do nothing, about 13 ship at the first "Winning" and about 1 under a contract. The last row assumes half of the variations tested make no real difference, which is conservative: at Microsoft, fewer than a third of ideas tested in controlled experiments moved the metric they were designed to improve ([Kohavi, Bing experimentation](https://blogs.bing.com/search-quality-insights/2013/08/08/large-scale-experimentation-at-bing)). The engineer-days are an estimate: they assume 3 engineer-days per wrong change; `ulysses cost` takes your own numbers.
+
+**Who signed.** In the recorded runs the owner's signature and tap come from a stand-in script (`scripts/human_stand_in.py`) that holds the owner's key in its own process, so a run can finish unattended; the agent never sees that key, and every signature still goes through the same checks. The traffic is synthetic everywhere except the real-user datasets.
 
 **What the safety costs** (10,000 simulated runs each, [docs/STATISTICS.md](docs/STATISTICS.md)):
 
@@ -74,7 +76,7 @@ In an A/A test, "no decision, keep control" is the right answer.
 
 | Criterion | Where to look |
 |---|---|
-| Use of Flagsmith | [17 Flagsmith features](#flagsmith-at-the-core), each with its code and evidence: the Experiments API end to end, the contract hash in the experiment's hypothesis, Feature Health, the audit-log webhook, a flag that grounds the agent, Cloud and self-hosted, the CLI, and the official MCP server, fixed upstream ([#9138](https://github.com/Flagsmith/flagsmith/pull/9138)) |
+| Use of Flagsmith | [17 Flagsmith features](#flagsmith-at-the-core), each with its code and evidence: the Experiments API end to end, the contract hash in the experiment's hypothesis, Feature Health, the audit-log webhook, a flag that grounds the agent, Cloud and self-hosted, the CLI, and the official MCP server, with a fix opened upstream ([#9138](https://github.com/Flagsmith/flagsmith/pull/9138)) |
 | Impact | [`ulysses check`](#is-this-winning-real-one-command): one read-only command any Flagsmith Experimentation user can run today, also a GitHub Action. 18.3% to 2.0% false ships on real users. The docs fix every Flagsmith user reads ([#9137](https://github.com/Flagsmith/flagsmith/pull/9137)) |
 | Creativity | Tied to the mast before the sirens: the owner decides before the data exists, the agent cannot see Flagsmith's numbers between looks, and it may roll back on its own but never ship on its own |
 | Demo | [dakshhhhh-ops.github.io/ulysses](https://dakshhhhh-ops.github.io/ulysses/), four recorded runs in four clicks with nothing to install; or `uv run python scripts/judge_demo.py --replay data/replay-judge-demo.jsonl --open` |
@@ -116,7 +118,7 @@ Flagsmith does the assignment, the measurement, the inference and the rollout. U
 | Self-hosted Flagsmith 2.295.2, stock image pinned by digest | `docker-compose.yml` | CI and every self-hosted run |
 | Flagsmith Cloud | `scripts/judge_demo.py --flagsmith https://api.flagsmith.com` | Experiments 1696 and 1697, `data/replay-cloud.jsonl`, [docs/CLOUD.md](docs/CLOUD.md) |
 | Flagsmith CLI v2 | `skills/flagsmith-experiment-rollout/` | A model ran it from plan to verified rollout: `skills/flagsmith-experiment-rollout/examples/live-run-final.jsonl` |
-| The official Flagsmith MCP server | `ulysses init --with-flagsmith-mcp` | We fixed its `update_experiment` upstream: [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) |
+| The official Flagsmith MCP server | `ulysses init --with-flagsmith-mcp` | We opened a fix for its `update_experiment` upstream: [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) |
 | Flagsmith's statistics docs | `uv run ulysses calibrate offline` | The peeking fix upstream: [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) |
 
 Without Flagsmith, Ulysses has nothing to read, nothing to sign against and nothing to roll out.
@@ -183,7 +185,7 @@ The live demo with Docker, MCP clients, a language-model agent and every command
 
 ## Upstream, and the official MCP server
 
-We fixed the official MCP server's `update_experiment` (it sent PUT, which Flagsmith rejects; PR [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) moves it to PATCH, with a regression test; issue [#9136](https://github.com/Flagsmith/flagsmith/issues/9136)), and filed the peeking docs fix: the statistics glossary said peeking doesn't inflate the error rate, and PR [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) rewords it with the measurement above, on Flagsmith's unmodified `stats.py` (issue [#9135](https://github.com/Flagsmith/flagsmith/issues/9135)).
+We opened a fix for the official MCP server's `update_experiment` (it sent PUT, which Flagsmith rejects; PR [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) moves it to PATCH, with a regression test; issue [#9136](https://github.com/Flagsmith/flagsmith/issues/9136)), and filed the peeking docs fix: the statistics glossary said peeking doesn't inflate the error rate, and PR [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) rewords it with the measurement above, on Flagsmith's unmodified `stats.py` (issue [#9135](https://github.com/Flagsmith/flagsmith/issues/9135)).
 
 The agent gets Ulysses' tools instead of a Flagsmith key: six that act, all through the contract, and the read-only `check_winner`. On open-source Flagsmith every key that can read experiments can also write flags, so handing the agent the official server would hand it a way around the contract; the contract service holds the only write key. `ulysses init --with-flagsmith-mcp` still adds the official server for people and other uses, with a warning.
 
