@@ -851,6 +851,13 @@ def cmd_check(a) -> None:
              "check --flagsmith-url, --environment and the key")
     except ValueError as exc:
         fail(str(exc))
+    if a.summary_md or a.github_output:
+        from . import check_markdown as cm
+
+        if a.summary_md:
+            cm.append(a.summary_md, cm.to_markdown(report))
+        if a.github_output:
+            cm.append(a.github_output, cm.github_outputs(report))
     if a.json:
         print(json.dumps(report.to_dict(), indent=2, sort_keys=True, default=str))
     else:
@@ -1128,6 +1135,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--auth-scheme", default="Api-Key", choices=["Api-Key", "Token"],
                    help="Api-Key for an organisation API key (default), Token for a user token")
     s.add_argument("--json", action="store_true", help="print the report as JSON")
+    s.add_argument("--summary-md", metavar="PATH",
+                   help="also append the report as markdown to PATH (in GitHub Actions: $GITHUB_STEP_SUMMARY)")
+    s.add_argument("--github-output", metavar="PATH",
+                   help="also append verdict, exit-code, trustworthy-treatments and too-early-treatments as "
+                        "name=value lines to PATH (in GitHub Actions: $GITHUB_OUTPUT)")
     s.set_defaults(fn=cmd_check)
 
     s = sub.add_parser("boundary", help="print the O'Brien-Fleming boundary table")
