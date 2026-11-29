@@ -103,7 +103,7 @@ In an A/A test, "no decision, keep control" is the right answer.
 
 | Criterion | Where to look |
 |---|---|
-| Use of Flagsmith | [17 Flagsmith features](#flagsmith-at-the-core), each with its code and evidence: the Experiments API end to end, the contract hash in the experiment's hypothesis, Feature Health, the audit-log webhook, a flag that grounds the agent, Cloud and self-hosted, the CLI, and the official MCP server, with a fix opened upstream ([#9138](https://github.com/Flagsmith/flagsmith/pull/9138)) |
+| Use of Flagsmith | [18 Flagsmith features](#flagsmith-at-the-core), each with its code and evidence: the Experiments API end to end, the contract hash in the experiment's hypothesis, Feature Health, the audit-log webhook, a flag that grounds the agent, Cloud and self-hosted, the CLI, and the official MCP server, with a fix opened upstream ([#9138](https://github.com/Flagsmith/flagsmith/pull/9138)) |
 | Impact | [`ulysses check`](#try-it-in-30-seconds-is-this-winning-real): one read-only command any Flagsmith Experimentation user can run today, also a GitHub Action. 18.3% to 2.0% false ships on real users. The docs fix every Flagsmith user reads ([#9137](https://github.com/Flagsmith/flagsmith/pull/9137)) |
 | Creativity | Tied to the mast before the sirens: the owner decides before the data exists, the agent cannot see Flagsmith's numbers between looks, and it may roll back on its own but never ship on its own |
 | Demo | [dakshhhhh-ops.github.io/ulysses](https://dakshhhhh-ops.github.io/ulysses/), four recorded runs in four clicks with nothing to install; or `uv run python scripts/judge_demo.py --replay data/replay-judge-demo.jsonl --open` |
@@ -141,6 +141,7 @@ Flagsmith does the assignment, the measurement, the inference and the rollout. U
 | Organisation audit-log webhook, `X-Flagsmith-Signature` checked | `src/ulysses/service/app.py` | `ulysses audit replay`: deviations written back on the experiment |
 | Exposures timeseries | `src/ulysses/horizon.py` | The horizon helper sizes a contract from it |
 | Python SDK: `get_experiment_flag`, `track_event`, local evaluation | `examples/shop/shop.py`, `src/ulysses/calibrate/live.py` | Live batches `data/live-*.jsonl` |
+| Flagsmith's own flag engine (`flagsmith-flag-engine` 11.1.2), offline | `src/ulysses/assignment.py` | `ulysses verify` re-derives every recorded identity's arm: "280 of 280 identities match Flagsmith's own engine", `data/engine-check/verify-engine-cta.json` |
 | `api/experimentation/stats.py`, unmodified, pinned by SHA-256 | `src/ulysses/calibrate/flagsmith_source.py` | The 13.4% / 3.0% / 1.3% in `data/offline.json` |
 | Self-hosted Flagsmith 2.295.2, stock image pinned by digest | `docker-compose.yml` | CI and every self-hosted run |
 | Flagsmith Cloud | `scripts/judge_demo.py --flagsmith https://api.flagsmith.com` | Experiments 1696 and 1697, `data/replay-cloud.jsonl`, [docs/CLOUD.md](docs/CLOUD.md) |
