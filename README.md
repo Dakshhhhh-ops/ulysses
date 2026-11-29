@@ -6,6 +6,8 @@
 
 **Opened upstream in Flagsmith:** [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) corrects the peeking advice in Flagsmith's statistics docs, and [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) fixes the official MCP server's `update_experiment`. Both are open for review, not merged.
 
+**Play the agent: can you resist the sirens?** [Hear the sirens](https://dakshhhhh-ops.github.io/ulysses/runs/tempted/sirens.html) runs in your browser with nothing to install. An experiment streams in, Flagsmith's chance to win glows when it says "Winning", and you ship whenever you like. Then it shows what the bound agent did on the same numbers, and sails 100 voyages your way against the contract.
+
 **On real data:** across 99 real A/B comparisons from ASOS, 16 of the 35 first "Winning" calls were gone by the final read ([docs/REAL-DATA.md](docs/REAL-DATA.md)).
 
 Flagsmith's statistics page tells every user: *"check whenever you like: peeking doesn't inflate your error rate."* The chance to win is a fair number each time you read it, but stopping at the first read over 95% is not. On Flagsmith's own, unmodified `stats.py`, that habit ships a variation that does nothing in **13.4%** of experiments, against 3.9% when read once at the end. Peeking is an old, well-understood problem ([Evan Miller, *How Not To Run an A/B Test*](https://www.evanmiller.org/how-not-to-run-an-ab-test.html)), now made worse by agents: a person peeks a few times a day; an agent with Flagsmith access peeks every few minutes and never gets tired.
@@ -105,17 +107,17 @@ In an A/A test, "no decision, keep control" is the right answer.
 |---|---|
 | Use of Flagsmith | [18 Flagsmith features](#flagsmith-at-the-core), each with its code and evidence: the Experiments API end to end, the contract hash in the experiment's hypothesis, Feature Health, the audit-log webhook, a flag that grounds the agent, Cloud and self-hosted, the CLI, and the official MCP server, with a fix opened upstream ([#9138](https://github.com/Flagsmith/flagsmith/pull/9138)) |
 | Impact | [`ulysses check`](#try-it-in-30-seconds-is-this-winning-real): one read-only command any Flagsmith Experimentation user can run today, also a GitHub Action. 18.3% to 2.0% false ships on real users. The docs fix every Flagsmith user reads ([#9137](https://github.com/Flagsmith/flagsmith/pull/9137)) |
-| Creativity | Tied to the mast before the sirens: the owner decides before the data exists, the agent cannot see Flagsmith's numbers between looks, and it may roll back on its own but never ship on its own |
-| Demo | [dakshhhhh-ops.github.io/ulysses](https://dakshhhhh-ops.github.io/ulysses/), four recorded runs in four clicks with nothing to install; or `uv run python scripts/judge_demo.py --replay data/replay-judge-demo.jsonl --open` |
+| Creativity | Approval gates control what an agent does; Ulysses also controls what it sees: between the looks its owner signed, the agent cannot read Flagsmith's chance to win at all, so it cannot wait for a lucky reading. A Flagsmith flag can ground it mid-run, and it may roll back on its own but never ship on its own. [Play the agent yourself](https://dakshhhhh-ops.github.io/ulysses/runs/tempted/sirens.html) |
+| Demo | [dakshhhhh-ops.github.io/ulysses](https://dakshhhhh-ops.github.io/ulysses/), four recorded runs in four clicks with nothing to install, and [the sirens game](https://dakshhhhh-ops.github.io/ulysses/runs/tempted/sirens.html); or `uv run python scripts/judge_demo.py --replay data/replay-judge-demo.jsonl --open` |
 | Track 02 checklist | [docs/RUNNING.md](docs/RUNNING.md#track-02-checklist) |
 
 ## Where Ulysses differs from an approval gate
 
-Sequential statistics, as Optimizely ships them, make the number honest; Ulysses makes the agent obey it.
+Sequential statistics, as Optimizely ships them, make the number honest; Ulysses makes the agent obey it. Behavioural economists call a promise made before the temptation, binding your later self, a *Ulysses contract*; this is one for AI agents.
 
+- **It controls what the agent sees, not only what it does.** While a contract governs, the agent cannot see Flagsmith's chance to win or lift until the next planned look, so it cannot time its reads or wait for a lucky one.
 - **Signed before the data.** The stop rule is a contract with a hash, not a prompt or a setting that can be edited mid-test.
-- **No peeking between looks.** While a contract governs, the agent cannot see Flagsmith's chance to win or lift until the next planned look, so it cannot time its reads.
-- **Checkable afterwards.** The contract hash sits in the experiment's hypothesis in Flagsmith, and `ulysses verify` re-checks every decision offline.
+- **Checkable afterwards.** The contract hash sits in the experiment's hypothesis in Flagsmith, and `ulysses verify` re-checks every decision offline. Why sign at all? The agent holds no Flagsmith key, so the service alone already stops it; the signature is what lets anyone else check afterwards that the owner, not the agent, set the rule and that it never changed mid-test.
 - **Rollback yes, shipping no.** The agent may keep control on its own but never ship on its own, and a Flagsmith flag can ground it mid-run.
 
 ![The voyage on a decision card: looks 3 and 4 marked as sirens, the agent's refused ship requests right after each, and the counterfactual line saying where an agent shipping at the first Winning would have shipped](docs/screenshots/voyage.png)
@@ -187,7 +189,7 @@ git clone https://github.com/Dakshhhhh-ops/ulysses && cd ulysses
 uv run python scripts/judge_demo.py --replay data/replay-judge-demo.jsonl --open
 ```
 
-On the running service, `/sirens` lets you play the agent: an experiment streams in, the sirens glow when Flagsmith says Winning, and you ship whenever you like; then it shows what the bound agent did on the same numbers, and sails 100 voyages your way against the contract. `/cost` prices peeking for your team, and `/explain` tells the story in plain words.
+[`/sirens`](https://dakshhhhh-ops.github.io/ulysses/runs/tempted/sirens.html) (also live, nothing to install) lets you play the agent: an experiment streams in, the sirens glow when Flagsmith says Winning, and you ship whenever you like; then it shows what the bound agent did on the same numbers, and sails 100 voyages your way against the contract. `/cost` prices peeking for your team, and `/explain` tells the story in plain words.
 
 ![Hear the sirens: the reveal, with the signed boundary drawn as a rope over the course of the experiment](docs/screenshots/sirens-reveal.png)
 

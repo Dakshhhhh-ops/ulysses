@@ -62,3 +62,5 @@ video/refs/
 
 # Flag state saved by the flagsmith-experiment-rollout skill before it completes an experiment (scripts/rollback.sh)
 .flagsmith-rollout/
+
+video/
