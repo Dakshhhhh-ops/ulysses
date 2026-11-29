@@ -4,13 +4,28 @@
 
 ![CI](https://github.com/Dakshhhhh-ops/ulysses/actions/workflows/ci.yml/badge.svg)
 
-Flagsmith's statistics page tells every user: *"check whenever you like: peeking doesn't inflate your error rate."* The chance to win is a fair number each time you read it, but stopping at the first read over 95% is not. On Flagsmith's own, unmodified `stats.py`, that habit ships a variation that does nothing in **13.4%** of experiments, against 3.9% when read once at the end. A person peeks a few times a day; an agent with Flagsmith access peeks every few minutes and never gets tired. We filed the docs fix upstream ([#9137](https://github.com/Flagsmith/flagsmith/pull/9137)).
+Flagsmith's statistics page tells every user: *"check whenever you like: peeking doesn't inflate your error rate."* The chance to win is a fair number each time you read it, but stopping at the first read over 95% is not. On Flagsmith's own, unmodified `stats.py`, that habit ships a variation that does nothing in **13.4%** of experiments, against 3.9% when read once at the end. A person peeks a few times a day; an agent with Flagsmith access peeks every few minutes and never gets tired.
 
-Ulysses ties the agent to the mast: the experiment's owner signs the stop rule (Ed25519) before any data exists, its hash goes into the Flagsmith experiment, and the agent may ship only when that rule fires and the owner taps confirm.
+Ulysses had himself tied to the mast *before* he heard the sirens. Approval gates ask a person *after* the agent is tempted, while everyone stares at a green 97%. Ulysses takes that moment away: the experiment's owner signs the stop rule (Ed25519) before any data exists, its hash goes into the Flagsmith experiment, and the agent may ship only when that rule fires and the owner taps confirm. The decision was made with a clear head, before the data could argue.
 
 ![Two Ships: the same 100 identical A/A experiments run by an agent that ships at the first Winning (12 shipped a do-nothing variation) and by an agent under a signed Ulysses contract (3)](docs/screenshots/two-ships.png)
 
 *Every variation in these 100 experiments does nothing, so every red ship is a change that would have gone live for no reason.*
+
+**What only Ulysses does**
+
+- **The rule is signed before the data.** Not a prompt, not a setting someone can change mid-test: a signed, hashed contract.
+- **The agent is blind between looks.** While a contract governs, Flagsmith's chance to win and lift are withheld until the next planned look, so the agent can't time its peeks.
+- **The hash lives on the Flagsmith experiment.** Anyone can check later, offline, that the rule wasn't changed (`ulysses verify`).
+- **It may roll back on its own, never ship on its own,** and that autonomy is a Flagsmith flag the owner can turn off mid-run.
+
+![The voyage on a decision card: looks 3 and 4 marked as sirens, the agent's refused ship requests right after each, and the counterfactual line saying where an agent shipping at the first Winning would have shipped](docs/screenshots/voyage.png)
+
+*Looks 3 and 4: the sirens. Flagsmith said Winning, the agent asked to ship, and it stayed tied to the mast.*
+
+**Why not just tell the agent to wait?** A prompt is a request the model may follow, and the agent can still reach Flagsmith. Under Ulysses the agent holds no Flagsmith key at all, and every early ship is refused by a signature check, not by the model's good manners. When the scripted agent below behaved like a hurried person, it asked to ship twice and was refused twice.
+
+**Already upstream.** This work fixed Flagsmith itself: the official MCP server's `update_experiment` ([#9138](https://github.com/Flagsmith/flagsmith/pull/9138)) and the peeking line in the statistics docs ([#9137](https://github.com/Flagsmith/flagsmith/pull/9137)), both open for review.
 
 ## The numbers
 
@@ -33,7 +48,8 @@ Ulysses meets a team where it is. Each step up binds more, and each works on its
 | An agent you let ship on its own | A **signed Ulysses contract** | The binding version: the agent gets seven tools and no Flagsmith key, the rule is signed and hashed, and every decision can be re-checked offline. |
 
 ```sh
-FLAGSMITH_API_KEY=<key> uvx --from git+https://github.com/Dakshhhhh-ops/ulysses   ulysses check --environment <env key> --experiment 385 --planned-per-arm 1088
+FLAGSMITH_API_KEY=<key> uvx --from git+https://github.com/Dakshhhhh-ops/ulysses \
+  ulysses check --environment <env key> --experiment 385 --planned-per-arm 1088
 ```
 
 ```text
@@ -62,9 +78,7 @@ We let the scripted agent behave the way a hurried person does: whenever a look 
 | 4 | 96.47% | 98.75% | `execute ship_treatment` | 403, same reason |
 | 5 (last) | 91.91% | 98.01% | | planned size reached: keep control, as signed |
 
-At look 3 the same Flagsmith results gave the refund guardrail a 5.83% chance that `bold` lowers refunds, so about a 94% chance that it raises them. An agent shipping at the first "Winning" would have shipped that to everyone. Under the contract it shipped nothing, and the card shows every step:
-
-![The voyage on a decision card: looks 3 and 4 marked as sirens, the agent's refused ship requests right after each, and the counterfactual line saying where an agent shipping at the first Winning would have shipped](docs/screenshots/voyage.png)
+At look 3 the same Flagsmith results gave the refund guardrail a 5.83% chance that `bold` lowers refunds, so about a 94% chance that it raises them. An agent shipping at the first "Winning" would have shipped that to everyone. Under the contract it shipped nothing; the voyage card near the top of this page shows every step.
 
 ## Where the agent stops to ask a person
 
