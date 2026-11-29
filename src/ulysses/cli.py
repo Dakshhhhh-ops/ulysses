@@ -1130,6 +1130,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help="print the report as JSON")
     s.set_defaults(fn=cmd_check)
 
+    from .patrol_cli import add_parser as _add_patrol
+
+    _add_patrol(sub)
+
     s = sub.add_parser("boundary", help="print the O'Brien-Fleming boundary table")
     s.add_argument("--looks", type=int, default=12)
     s.add_argument("--alpha", type=float, default=0.05)

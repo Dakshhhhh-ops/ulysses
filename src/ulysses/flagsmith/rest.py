@@ -15,6 +15,9 @@ Paths, verified against the Flagsmith source (``api/environments/urls.py`` and
     GET    /api/v1/projects/<p>/feature-health/providers/          Feature Health (see ``health.py``)
     POST   /api/v1/projects/<p>/feature-health/providers/          {"name": "Webhook"}
     GET    /api/v1/projects/<p>/feature-health/events/
+    GET    /api/v1/environments/?project=<p>                        the project's environments (``ulysses patrol``)
+    GET    /api/v1/environments/<env>/experiments/?status=running  list_experiments (MCP), paginated, page_size 999
+    GET    /api/v1/projects/<p>/features/<id>/                     a flag's name from its id
 
 Start, refresh and complete are deliberately not exposed by Flagsmith's MCP
 server; only the contract service, which holds the write key, calls them.
@@ -135,6 +138,33 @@ class RestFlagsmith:
     def health_events(self, project: int) -> list[fh.HealthEvent]:
         return fh.parse_events(self._request("GET", f"/projects/{int(project)}/feature-health/events/"))
 
+    # ---- listing (``ulysses patrol``) -----------------------------------------
+
+    def list_environments(self, project: int) -> list[dict]:
+        """``[{"api_key", "id", "name"}]`` for every environment of the project."""
+        data = self._request("GET", "/environments/", params={"project": int(project)})
+        rows = data.get("results", data) if isinstance(data, dict) else data
+        return [{"api_key": r.get("api_key"), "id": r.get("id"), "name": r.get("name")} for r in rows or []]
+
+    def list_experiments(self, environment: str, statuses: tuple[str, ...] = ()) -> list[dict]:
+        """The environment's experiments, newest first: ``[{"id", "name", "status", "feature_id", "flag"}]``."""
+        params: list[tuple[str, Any]] = [("status", s) for s in statuses] + [("page_size", 999)]
+        out: list[dict] = []
+        url: str | None = f"/environments/{environment}/experiments/"
+        pages = 0
+        while url and pages < 20:
+            data = self._request("GET", url, params=params if pages == 0 else None)
+            pages += 1
+            rows = data.get("results", data) if isinstance(data, dict) else data
+            out.extend(parse_experiment_row(r) for r in rows or [] if isinstance(r, dict))
+            nxt = data.get("next") if isinstance(data, dict) else None
+            url = nxt.split("/api/v1", 1)[1] if nxt and "/api/v1" in nxt else None
+        return out
+
+    def feature_name(self, project: int, feature_id: int) -> str:
+        data = self._request("GET", f"/projects/{int(project)}/features/{int(feature_id)}/")
+        return str((data or {}).get("name") or "")
+
     # ---- the agent-autonomy flag ---------------------------------------------
 
     def agent_autonomy(self, environment: str, owner: str | None, flag: str) -> tuple[bool, Any] | None:
@@ -220,6 +250,15 @@ def parse_experiment(data: dict, environment: str) -> ExperimentInfo:
         metrics=metrics,
         raw=data,
     )
+
+
+def parse_experiment_row(data: dict) -> dict:
+    """One row of Flagsmith's experiment list (``ExperimentListSerializer``), reduced to what patrol needs."""
+    feature = data.get("feature")
+    if not isinstance(feature, dict):
+        feature = {"id": feature}
+    return {"id": int(data["id"]), "name": data.get("name") or "", "status": data.get("status") or "",
+            "feature_id": feature.get("id"), "flag": feature.get("name") or ""}
 
 
 def parse_results(data: dict | None, exp: ExperimentInfo) -> ResultsSnapshot | None:

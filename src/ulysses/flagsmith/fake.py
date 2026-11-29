@@ -307,6 +307,26 @@ class FakeFlagsmith:
             raise FlagsmithError("Not found.", status=404)
         return e
 
+    # ---- listing (``ulysses patrol``) -----------------------------------------
+
+    def list_environments(self, project: int) -> list[dict]:
+        self._check_up()
+        return [{"api_key": k, "id": e.id, "name": e.name} for k, e in self.environments.items() if e.project == project]
+
+    def list_experiments(self, environment: str, statuses: tuple[str, ...] = ()) -> list[dict]:
+        self._check_up()
+        rows = [e for e in self.experiments.values() if e.environment == environment
+                and (not statuses or e.status in statuses)]
+        return [{"id": e.id, "name": e.name, "status": e.status, "feature_id": e.feature_id, "flag": e.flag}
+                for e in sorted(rows, key=lambda x: -x.id)]
+
+    def feature_name(self, project: int, feature_id: int) -> str:
+        self._check_up()
+        for (p, name), fid in self.features.items():
+            if p == project and fid == feature_id:
+                return name
+        raise FlagsmithError("Not found.", status=404)
+
     def health_providers(self, project: int) -> list[fh.HealthProvider]:
         self._check_up()
         return list(self.health_providers_by_project.get(project, []))
