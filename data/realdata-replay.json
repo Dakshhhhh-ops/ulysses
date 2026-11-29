@@ -1,0 +1,1897 @@
+{
+ "label": "Real users from public A/B datasets, replayed through Flagsmith's unmodified stats.py. Not simulated traffic; in the A/A part only the split into two arms is randomised.",
+ "engine": {
+  "constants.py": {
+   "origin": "..\\..\\reference\\flagsmith\\api\\experimentation\\constants.py",
+   "sha256": "d77d20ab300a198ca3ebacbace2c5ac22fc61529bff64ad166e9c55f10d4564d",
+   "tag": "v2.295.2"
+  },
+  "stats.py": {
+   "origin": "..\\..\\reference\\flagsmith\\api\\experimentation\\stats.py",
+   "sha256": "97c5ebfca7c81a52ee234af24db5a831ec5f57bc9b461d23b50e5388d83bb880",
+   "tag": "v2.295.2"
+  }
+ },
+ "rules": {
+  "flagsmith_winning_over": 0.95,
+  "flagsmith_losing_under": 0.05,
+  "contract": "Ulysses decision.evaluate, Lan-DeMets O'Brien-Fleming spending, two-sided, alpha 0.05 (default) and 0.10 (the level of the 95%/5% thresholds)",
+  "floors": {
+   "min_identities_per_variant": 50,
+   "min_conversions_per_variant": 5
+  }
+ },
+ "sources": {
+  "cookie_cats": {
+   "title": "Cookie Cats mobile game A/B test (Tactile Entertainment), first gate at level 30 vs level 40",
+   "url": "https://raw.githubusercontent.com/ryanschaub/Mobile-Games-A-B-Testing-with-Cookie-Cats/master/cookie_cats.csv",
+   "origin": "DataCamp project 'Mobile Games A/B Testing with Cookie Cats' (https://www.datacamp.com/projects/184), also on Kaggle; the same file (git blob 5ed91a1baa8bb14e55ca60a7416efa5794187166) is mirrored in several GitHub repositories",
+   "license": "No license stated by the original publisher. Only aggregate counts derived from it are committed here.",
+   "real": "Real players of a released mobile game, as published by DataCamp.",
+   "order": "File row order (ascending userid). The file has no install timestamp, so this is an assumed arrival order; the order bootstrap covers other orders.",
+   "sha256": "5ab54d761fbddcd50de7b88e4eaf7837cba4569474f50c043a4d17ee342c46bd",
+   "bytes": 2707297,
+   "rows": 90189
+  },
+  "hillstrom": {
+   "title": "Kevin Hillstrom's MineThatData E-Mail Analytics challenge: 64,000 customers, Mens e-mail / Womens e-mail / no e-mail",
+   "url": "http://www.minethatdata.com/Kevin_Hillstrom_MineThatData_E-MailAnalytics_DataMiningChallenge_2008.03.20.csv",
+   "origin": "https://blog.minethatdata.com/2008/03/minethatdata-e-mail-analytics-and-data.html (also packaged by TensorFlow Datasets and scikit-uplift)",
+   "license": "No license stated; the author published it for open download and analysis. Only aggregate counts derived from it are committed here.",
+   "real": "Customers of a retailer in a randomised e-mail test, as published by the author (who does not state further provenance).",
+   "order": "File row order. The file has no timestamp, so this is an assumed arrival order; the order bootstrap covers other orders.",
+   "sha256": "0e5893329d8b93cefecc571777672028290ab69865718020c78c7284f291aece",
+   "bytes": 3964977,
+   "rows": 64000
+  }
+ },
+ "looks": 30,
+ "replay_in_row_order": [
+  {
+   "dataset": "cookie_cats",
+   "comparison": "gate_40 vs gate_30, retention_1",
+   "metric": "retention_1",
+   "control": "gate_30",
+   "treatment": "gate_40",
+   "users": {
+    "control": 44700,
+    "treatment": 45489
+   },
+   "conversions": {
+    "control": 20034,
+    "treatment": 20119
+   },
+   "rate": {
+    "control": 0.448188,
+    "treatment": 0.442283
+   },
+   "relative_lift": -0.013176,
+   "looks": 30,
+   "horizon_smaller_arm": 44700,
+   "look_counts_smaller_arm": [
+    1490,
+    2980,
+    4470,
+    5960,
+    7450,
+    8940,
+    10430,
+    11920,
+    13410,
+    14900,
+    16390,
+    17880,
+    19370,
+    20860,
+    22350,
+    23840,
+    25330,
+    26820,
+    28310,
+    29800,
+    31290,
+    32780,
+    34270,
+    35760,
+    37250,
+    38740,
+    40230,
+    41720,
+    43210,
+    44700
+   ],
+   "chance_to_win": [
+    0.714022,
+    0.635637,
+    0.597568,
+    0.461438,
+    0.454863,
+    0.487436,
+    0.663454,
+    0.712996,
+    0.370101,
+    0.485146,
+    0.595046,
+    0.357196,
+    0.284214,
+    0.368906,
+    0.216611,
+    0.152709,
+    0.105881,
+    0.06622,
+    0.064465,
+    0.058508,
+    0.059241,
+    0.056649,
+    0.055863,
+    0.068441,
+    0.104394,
+    0.063392,
+    0.044341,
+    0.03566,
+    0.045311,
+    0.036188
+   ],
+   "first_95_or_5": {
+    "look": 27,
+    "side": "losing"
+   },
+   "first_winning_look": null,
+   "ever_winning": false,
+   "final_chance": 0.036188,
+   "final_verdict": "Losing",
+   "first_call_agrees_with_final": true,
+   "contract": {
+    "0.05": {
+     "outcome": "no decision",
+     "look": 30,
+     "boundary_z": 2.1428
+    },
+    "0.1": {
+     "outcome": "no decision",
+     "look": 30,
+     "boundary_z": 1.8598
+    }
+   }
+  },
+  {
+   "dataset": "cookie_cats",
+   "comparison": "gate_40 vs gate_30, retention_7",
+   "metric": "retention_7",
+   "control": "gate_30",
+   "treatment": "gate_40",
+   "users": {
+    "control": 44700,
+    "treatment": 45489
+   },
+   "conversions": {
+    "control": 8502,
+    "treatment": 8279
+   },
+   "rate": {
+    "control": 0.190201,
+    "treatment": 0.182
+   },
+   "relative_lift": -0.043119,
+   "looks": 30,
+   "horizon_smaller_arm": 44700,
+   "look_counts_smaller_arm": [
+    1490,
+    2980,
+    4470,
+    5960,
+    7450,
+    8940,
+    10430,
+    11920,
+    13410,
+    14900,
+    16390,
+    17880,
+    19370,
+    20860,
+    22350,
+    23840,
+    25330,
+    26820,
+    28310,
+    29800,
+    31290,
+    32780,
+    34270,
+    35760,
+    37250,
+    38740,
+    40230,
+    41720,
+    43210,
+    44700
+   ],
+   "chance_to_win": [
+    0.743662,
+    0.046926,
+    0.022365,
+    0.045697,
+    0.117746,
+    0.056611,
+    0.100123,
+    0.194283,
+    0.087506,
+    0.058204,
+    0.052432,
+    0.023995,
+    0.015441,
+    0.010327,
+    0.007214,
+    0.002386,
+    0.001623,
+    0.000737,
+    0.00115,
+    0.001261,
+    0.002345,
+    0.003088,
+    0.00528,
+    0.002886,
+    0.001727,
+    0.002899,
+    0.00212,
+    0.000952,
+    0.000729,
+    0.000616
+   ],
+   "first_95_or_5": {
+    "look": 2,
+    "side": "losing"
+   },
+   "first_winning_look": null,
+   "ever_winning": false,
+   "final_chance": 0.000616,
+   "final_verdict": "Losing",
+   "first_call_agrees_with_final": true,
+   "contract": {
+    "0.05": {
+     "outcome": "loss",
+     "look": 17,
+     "boundary_z": 2.8569
+    },
+    "0.1": {
+     "outcome": "loss",
+     "look": 16,
+     "boundary_z": 2.5573
+    }
+   }
+  },
+  {
+   "dataset": "hillstrom",
+   "comparison": "Mens E-Mail vs No E-Mail, visit",
+   "metric": "visit",
+   "control": "No E-Mail",
+   "treatment": "Mens E-Mail",
+   "users": {
+    "control": 21306,
+    "treatment": 21307
+   },
+   "conversions": {
+    "control": 2262,
+    "treatment": 3894
+   },
+   "rate": {
+    "control": 0.106167,
+    "treatment": 0.182757
+   },
+   "relative_lift": 0.721405,
+   "looks": 30,
+   "horizon_smaller_arm": 21306,
+   "look_counts_smaller_arm": [
+    711,
+    1421,
+    2131,
+    2841,
+    3551,
+    4262,
+    4972,
+    5682,
+    6392,
+    7102,
+    7813,
+    8523,
+    9233,
+    9943,
+    10653,
+    11364,
+    12074,
+    12784,
+    13494,
+    14204,
+    14915,
+    15625,
+    16335,
+    17045,
+    17755,
+    18466,
+    19176,
+    19886,
+    20596,
+    21306
+   ],
+   "chance_to_win": [
+    0.996111,
+    0.999773,
+    0.999996,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "first_95_or_5": {
+    "look": 1,
+    "side": "winning"
+   },
+   "first_winning_look": 1,
+   "ever_winning": true,
+   "final_chance": 1.0,
+   "final_verdict": "Winning",
+   "first_call_agrees_with_final": true,
+   "contract": {
+    "0.05": {
+     "outcome": "win",
+     "look": 5,
+     "boundary_z": 5.3679
+    },
+    "0.1": {
+     "outcome": "win",
+     "look": 4,
+     "boundary_z": 5.2414
+    }
+   }
+  },
+  {
+   "dataset": "hillstrom",
+   "comparison": "Mens E-Mail vs No E-Mail, conversion",
+   "metric": "conversion",
+   "control": "No E-Mail",
+   "treatment": "Mens E-Mail",
+   "users": {
+    "control": 21306,
+    "treatment": 21307
+   },
+   "conversions": {
+    "control": 122,
+    "treatment": 267
+   },
+   "rate": {
+    "control": 0.005726,
+    "treatment": 0.012531
+   },
+   "relative_lift": 1.188422,
+   "looks": 30,
+   "horizon_smaller_arm": 21306,
+   "look_counts_smaller_arm": [
+    711,
+    1421,
+    2131,
+    2841,
+    3551,
+    4262,
+    4972,
+    5682,
+    6392,
+    7102,
+    7813,
+    8523,
+    9233,
+    9943,
+    10653,
+    11364,
+    12074,
+    12784,
+    13494,
+    14204,
+    14915,
+    15625,
+    16335,
+    17045,
+    17755,
+    18466,
+    19176,
+    19886,
+    20596,
+    21306
+   ],
+   "chance_to_win": [
+    null,
+    0.835359,
+    0.811867,
+    0.944619,
+    0.955988,
+    0.932261,
+    0.895367,
+    0.950014,
+    0.981587,
+    0.980894,
+    0.991872,
+    0.996048,
+    0.998624,
+    0.998495,
+    0.998921,
+    0.999713,
+    0.999875,
+    0.999917,
+    0.999933,
+    0.999968,
+    0.999989,
+    0.999995,
+    0.999994,
+    0.999997,
+    0.999998,
+    0.999999,
+    0.999999,
+    0.999999,
+    1.0,
+    1.0
+   ],
+   "first_95_or_5": {
+    "look": 5,
+    "side": "winning"
+   },
+   "first_winning_look": 5,
+   "ever_winning": true,
+   "final_chance": 1.0,
+   "final_verdict": "Winning",
+   "first_call_agrees_with_final": true,
+   "contract": {
+    "0.05": {
+     "outcome": "win",
+     "look": 15,
+     "boundary_z": 3.0449
+    },
+    "0.1": {
+     "outcome": "win",
+     "look": 13,
+     "boundary_z": 2.8431
+    }
+   }
+  },
+  {
+   "dataset": "hillstrom",
+   "comparison": "Womens E-Mail vs No E-Mail, visit",
+   "metric": "visit",
+   "control": "No E-Mail",
+   "treatment": "Womens E-Mail",
+   "users": {
+    "control": 21306,
+    "treatment": 21387
+   },
+   "conversions": {
+    "control": 2262,
+    "treatment": 3238
+   },
+   "rate": {
+    "control": 0.106167,
+    "treatment": 0.1514
+   },
+   "relative_lift": 0.426055,
+   "looks": 30,
+   "horizon_smaller_arm": 21306,
+   "look_counts_smaller_arm": [
+    711,
+    1421,
+    2131,
+    2841,
+    3551,
+    4262,
+    4972,
+    5682,
+    6392,
+    7102,
+    7813,
+    8523,
+    9233,
+    9943,
+    10653,
+    11364,
+    12074,
+    12784,
+    13494,
+    14204,
+    14915,
+    15625,
+    16335,
+    17045,
+    17755,
+    18466,
+    19176,
+    19886,
+    20596,
+    21306
+   ],
+   "chance_to_win": [
+    0.985722,
+    0.997944,
+    0.999159,
+    0.999956,
+    0.999995,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "first_95_or_5": {
+    "look": 1,
+    "side": "winning"
+   },
+   "first_winning_look": 1,
+   "ever_winning": true,
+   "final_chance": 1.0,
+   "final_verdict": "Winning",
+   "first_call_agrees_with_final": true,
+   "contract": {
+    "0.05": {
+     "outcome": "win",
+     "look": 6,
+     "boundary_z": 4.8816
+    },
+    "0.1": {
+     "outcome": "win",
+     "look": 6,
+     "boundary_z": 4.2392
+    }
+   }
+  },
+  {
+   "dataset": "hillstrom",
+   "comparison": "Womens E-Mail vs No E-Mail, conversion",
+   "metric": "conversion",
+   "control": "No E-Mail",
+   "treatment": "Womens E-Mail",
+   "users": {
+    "control": 21306,
+    "treatment": 21387
+   },
+   "conversions": {
+    "control": 122,
+    "treatment": 189
+   },
+   "rate": {
+    "control": 0.005726,
+    "treatment": 0.008837
+   },
+   "relative_lift": 0.543313,
+   "looks": 30,
+   "horizon_smaller_arm": 21306,
+   "look_counts_smaller_arm": [
+    711,
+    1421,
+    2131,
+    2841,
+    3551,
+    4262,
+    4972,
+    5682,
+    6392,
+    7102,
+    7813,
+    8523,
+    9233,
+    9943,
+    10653,
+    11364,
+    12074,
+    12784,
+    13494,
+    14204,
+    14915,
+    15625,
+    16335,
+    17045,
+    17755,
+    18466,
+    19176,
+    19886,
+    20596,
+    21306
+   ],
+   "chance_to_win": [
+    null,
+    0.947099,
+    0.948085,
+    0.945537,
+    0.948615,
+    0.942672,
+    0.862172,
+    0.909022,
+    0.942548,
+    0.946757,
+    0.931103,
+    0.965218,
+    0.984379,
+    0.984728,
+    0.992302,
+    0.990761,
+    0.988726,
+    0.98983,
+    0.993124,
+    0.995524,
+    0.996479,
+    0.996074,
+    0.994689,
+    0.995019,
+    0.995621,
+    0.997153,
+    0.998741,
+    0.998517,
+    0.998595,
+    0.998827
+   ],
+   "first_95_or_5": {
+    "look": 12,
+    "side": "winning"
+   },
+   "first_winning_look": 12,
+   "ever_winning": true,
+   "final_chance": 0.998827,
+   "final_verdict": "Winning",
+   "first_call_agrees_with_final": true,
+   "contract": {
+    "0.05": {
+     "outcome": "win",
+     "look": 21,
+     "boundary_z": 2.5662
+    },
+    "0.1": {
+     "outcome": "win",
+     "look": 19,
+     "boundary_z": 2.3434
+    }
+   }
+  },
+  {
+   "dataset": "hillstrom",
+   "comparison": "Mens E-Mail vs Womens E-Mail, visit",
+   "metric": "visit",
+   "control": "Womens E-Mail",
+   "treatment": "Mens E-Mail",
+   "users": {
+    "control": 21387,
+    "treatment": 21307
+   },
+   "conversions": {
+    "control": 3238,
+    "treatment": 3894
+   },
+   "rate": {
+    "control": 0.1514,
+    "treatment": 0.182757
+   },
+   "relative_lift": 0.207109,
+   "looks": 30,
+   "horizon_smaller_arm": 21307,
+   "look_counts_smaller_arm": [
+    711,
+    1421,
+    2131,
+    2841,
+    3552,
+    4262,
+    4972,
+    5682,
+    6393,
+    7103,
+    7813,
+    8523,
+    9234,
+    9944,
+    10654,
+    11364,
+    12074,
+    12785,
+    13495,
+    14205,
+    14915,
+    15626,
+    16336,
+    17046,
+    17756,
+    18467,
+    19177,
+    19887,
+    20597,
+    21307
+   ],
+   "chance_to_win": [
+    0.733397,
+    0.802037,
+    0.96613,
+    0.987689,
+    0.998493,
+    0.996569,
+    0.997728,
+    0.998732,
+    0.999477,
+    0.999906,
+    0.999963,
+    0.999998,
+    0.999999,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "first_95_or_5": {
+    "look": 3,
+    "side": "winning"
+   },
+   "first_winning_look": 3,
+   "ever_winning": true,
+   "final_chance": 1.0,
+   "final_verdict": "Winning",
+   "first_call_agrees_with_final": true,
+   "contract": {
+    "0.05": {
+     "outcome": "win",
+     "look": 11,
+     "boundary_z": 3.5683
+    },
+    "0.1": {
+     "outcome": "win",
+     "look": 10,
+     "boundary_z": 3.2526
+    }
+   }
+  },
+  {
+   "dataset": "hillstrom",
+   "comparison": "Mens E-Mail vs Womens E-Mail, conversion",
+   "metric": "conversion",
+   "control": "Womens E-Mail",
+   "treatment": "Mens E-Mail",
+   "users": {
+    "control": 21387,
+    "treatment": 21307
+   },
+   "conversions": {
+    "control": 189,
+    "treatment": 267
+   },
+   "rate": {
+    "control": 0.008837,
+    "treatment": 0.012531
+   },
+   "relative_lift": 0.418003,
+   "looks": 30,
+   "horizon_smaller_arm": 21307,
+   "look_counts_smaller_arm": [
+    711,
+    1421,
+    2131,
+    2841,
+    3552,
+    4262,
+    4972,
+    5682,
+    6393,
+    7103,
+    7813,
+    8523,
+    9234,
+    9944,
+    10654,
+    11364,
+    12074,
+    12785,
+    13495,
+    14205,
+    14915,
+    15626,
+    16336,
+    17046,
+    17756,
+    18467,
+    19177,
+    19887,
+    20597,
+    21307
+   ],
+   "chance_to_win": [
+    0.06412,
+    0.024101,
+    0.07264,
+    0.555947,
+    0.570398,
+    0.502091,
+    0.631714,
+    0.669726,
+    0.803785,
+    0.799004,
+    0.901929,
+    0.886117,
+    0.907674,
+    0.879858,
+    0.863734,
+    0.96769,
+    0.987971,
+    0.989111,
+    0.984933,
+    0.988516,
+    0.994696,
+    0.997993,
+    0.997782,
+    0.998609,
+    0.998698,
+    0.998625,
+    0.998645,
+    0.998493,
+    0.998868,
+    0.999087
+   ],
+   "first_95_or_5": {
+    "look": 2,
+    "side": "losing"
+   },
+   "first_winning_look": 16,
+   "ever_winning": true,
+   "final_chance": 0.999087,
+   "final_verdict": "Winning",
+   "first_call_agrees_with_final": false,
+   "contract": {
+    "0.05": {
+     "outcome": "win",
+     "look": 22,
+     "boundary_z": 2.5064
+    },
+    "0.1": {
+     "outcome": "win",
+     "look": 21,
+     "boundary_z": 2.2274
+    }
+   }
+  }
+ ],
+ "order_bootstrap": {
+  "orders": 500,
+  "results": [
+   {
+    "dataset": "cookie_cats",
+    "comparison": "gate_40 vs gate_30, retention_1",
+    "seed": 7000,
+    "looks": 30,
+    "runs": 500,
+    "first_95_or_5_rule": {
+     "winning": {
+      "count": 19,
+      "rate": 0.038,
+      "wilson95": [
+       0.0245,
+       0.0586
+      ]
+     },
+     "losing": {
+      "count": 481,
+      "rate": 0.962,
+      "wilson95": [
+       0.9414,
+       0.9755
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "mean_look_of_winning_stop": 2.21
+    },
+    "any_look_over_95": {
+     "count": 19,
+     "rate": 0.038,
+     "wilson95": [
+      0.0245,
+      0.0586
+     ]
+    },
+    "final_read_only": {
+     "winning": {
+      "count": 0,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.0076
+      ]
+     },
+     "losing": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     }
+    },
+    "contract": {
+     "0.05": {
+      "win": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "loss": {
+       "count": 63,
+       "rate": 0.126,
+       "wilson95": [
+        0.0997,
+        0.158
+       ]
+      },
+      "any_call": {
+       "count": 63,
+       "rate": 0.126,
+       "wilson95": [
+        0.0997,
+        0.158
+       ]
+      }
+     },
+     "0.1": {
+      "win": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "loss": {
+       "count": 247,
+       "rate": 0.494,
+       "wilson95": [
+        0.4504,
+        0.5377
+       ]
+      },
+      "any_call": {
+       "count": 247,
+       "rate": 0.494,
+       "wilson95": [
+        0.4504,
+        0.5377
+       ]
+      }
+     }
+    },
+    "seconds": 56.8
+   },
+   {
+    "dataset": "cookie_cats",
+    "comparison": "gate_40 vs gate_30, retention_7",
+    "seed": 7001,
+    "looks": 30,
+    "runs": 500,
+    "first_95_or_5_rule": {
+     "winning": {
+      "count": 6,
+      "rate": 0.012,
+      "wilson95": [
+       0.0055,
+       0.0259
+      ]
+     },
+     "losing": {
+      "count": 494,
+      "rate": 0.988,
+      "wilson95": [
+       0.9741,
+       0.9945
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "mean_look_of_winning_stop": 1.33
+    },
+    "any_look_over_95": {
+     "count": 6,
+     "rate": 0.012,
+     "wilson95": [
+      0.0055,
+      0.0259
+     ]
+    },
+    "final_read_only": {
+     "winning": {
+      "count": 0,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.0076
+      ]
+     },
+     "losing": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     }
+    },
+    "contract": {
+     "0.05": {
+      "win": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "loss": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     },
+     "0.1": {
+      "win": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "loss": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     }
+    },
+    "seconds": 37.2
+   },
+   {
+    "dataset": "hillstrom",
+    "comparison": "Mens E-Mail vs No E-Mail, visit",
+    "seed": 7002,
+    "looks": 30,
+    "runs": 500,
+    "first_95_or_5_rule": {
+     "winning": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "losing": {
+      "count": 0,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.0076
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "mean_look_of_winning_stop": 1.01
+    },
+    "any_look_over_95": {
+     "count": 500,
+     "rate": 1.0,
+     "wilson95": [
+      0.9924,
+      1.0
+     ]
+    },
+    "final_read_only": {
+     "winning": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "losing": {
+      "count": 0,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.0076
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     }
+    },
+    "contract": {
+     "0.05": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     },
+     "0.1": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     }
+    },
+    "seconds": 9.9
+   },
+   {
+    "dataset": "hillstrom",
+    "comparison": "Mens E-Mail vs No E-Mail, conversion",
+    "seed": 7003,
+    "looks": 30,
+    "runs": 500,
+    "first_95_or_5_rule": {
+     "winning": {
+      "count": 497,
+      "rate": 0.994,
+      "wilson95": [
+       0.9825,
+       0.998
+      ]
+     },
+     "losing": {
+      "count": 3,
+      "rate": 0.006,
+      "wilson95": [
+       0.002,
+       0.0175
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "mean_look_of_winning_stop": 4.01
+    },
+    "any_look_over_95": {
+     "count": 500,
+     "rate": 1.0,
+     "wilson95": [
+      0.9924,
+      1.0
+     ]
+    },
+    "final_read_only": {
+     "winning": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "losing": {
+      "count": 0,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.0076
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     }
+    },
+    "contract": {
+     "0.05": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     },
+     "0.1": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     }
+    },
+    "seconds": 27.9
+   },
+   {
+    "dataset": "hillstrom",
+    "comparison": "Womens E-Mail vs No E-Mail, visit",
+    "seed": 7004,
+    "looks": 30,
+    "runs": 500,
+    "first_95_or_5_rule": {
+     "winning": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "losing": {
+      "count": 0,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.0076
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "mean_look_of_winning_stop": 1.28
+    },
+    "any_look_over_95": {
+     "count": 500,
+     "rate": 1.0,
+     "wilson95": [
+      0.9924,
+      1.0
+     ]
+    },
+    "final_read_only": {
+     "winning": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "losing": {
+      "count": 0,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.0076
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     }
+    },
+    "contract": {
+     "0.05": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     },
+     "0.1": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     }
+    },
+    "seconds": 11.0
+   },
+   {
+    "dataset": "hillstrom",
+    "comparison": "Womens E-Mail vs No E-Mail, conversion",
+    "seed": 7005,
+    "looks": 30,
+    "runs": 500,
+    "first_95_or_5_rule": {
+     "winning": {
+      "count": 488,
+      "rate": 0.976,
+      "wilson95": [
+       0.9585,
+       0.9862
+      ]
+     },
+     "losing": {
+      "count": 12,
+      "rate": 0.024,
+      "wilson95": [
+       0.0138,
+       0.0415
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "mean_look_of_winning_stop": 8.93
+    },
+    "any_look_over_95": {
+     "count": 500,
+     "rate": 1.0,
+     "wilson95": [
+      0.9924,
+      1.0
+     ]
+    },
+    "final_read_only": {
+     "winning": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "losing": {
+      "count": 0,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.0076
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     }
+    },
+    "contract": {
+     "0.05": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     },
+     "0.1": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     }
+    },
+    "seconds": 24.5
+   },
+   {
+    "dataset": "hillstrom",
+    "comparison": "Mens E-Mail vs Womens E-Mail, visit",
+    "seed": 7006,
+    "looks": 30,
+    "runs": 500,
+    "first_95_or_5_rule": {
+     "winning": {
+      "count": 499,
+      "rate": 0.998,
+      "wilson95": [
+       0.9888,
+       0.9996
+      ]
+     },
+     "losing": {
+      "count": 1,
+      "rate": 0.002,
+      "wilson95": [
+       0.0004,
+       0.0112
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "mean_look_of_winning_stop": 2.04
+    },
+    "any_look_over_95": {
+     "count": 500,
+     "rate": 1.0,
+     "wilson95": [
+      0.9924,
+      1.0
+     ]
+    },
+    "final_read_only": {
+     "winning": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "losing": {
+      "count": 0,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.0076
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     }
+    },
+    "contract": {
+     "0.05": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     },
+     "0.1": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     }
+    },
+    "seconds": 11.6
+   },
+   {
+    "dataset": "hillstrom",
+    "comparison": "Mens E-Mail vs Womens E-Mail, conversion",
+    "seed": 7007,
+    "looks": 30,
+    "runs": 500,
+    "first_95_or_5_rule": {
+     "winning": {
+      "count": 490,
+      "rate": 0.98,
+      "wilson95": [
+       0.9636,
+       0.9891
+      ]
+     },
+     "losing": {
+      "count": 10,
+      "rate": 0.02,
+      "wilson95": [
+       0.0109,
+       0.0364
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "mean_look_of_winning_stop": 8.26
+    },
+    "any_look_over_95": {
+     "count": 500,
+     "rate": 1.0,
+     "wilson95": [
+      0.9924,
+      1.0
+     ]
+    },
+    "final_read_only": {
+     "winning": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     },
+     "losing": {
+      "count": 0,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.0076
+      ]
+     },
+     "any_call": {
+      "count": 500,
+      "rate": 1.0,
+      "wilson95": [
+       0.9924,
+       1.0
+      ]
+     }
+    },
+    "contract": {
+     "0.05": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     },
+     "0.1": {
+      "win": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      },
+      "loss": {
+       "count": 0,
+       "rate": 0.0,
+       "wilson95": [
+        0.0,
+        0.0076
+       ]
+      },
+      "any_call": {
+       "count": 500,
+       "rate": 1.0,
+       "wilson95": [
+        0.9924,
+        1.0
+       ]
+      }
+     }
+    },
+    "seconds": 31.4
+   }
+  ]
+ },
+ "seconds": 8.8
+}
