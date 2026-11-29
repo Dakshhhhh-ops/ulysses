@@ -202,10 +202,10 @@ class AutonomyAdmin:
         if st is None:
             self.a.call("POST", "/api/v1/features/featurestates/", json={
                 "feature": fid, "environment": self.env_id, "feature_segment": fseg["id"], "enabled": enabled,
-                "feature_state_value": value})
+                "feature_state_value": _value(value)})  # this endpoint wants the typed dict, not a bare string (400)
         else:
             self.a.call("PATCH", f"/api/v1/features/featurestates/{st['id']}/",
-                        json={"enabled": enabled, "feature_state_value": value})
+                        json={"enabled": enabled, "feature_state_value": _value(value)})
 
     def ensure(self, owners: dict[str, str], default: str = FAIL_SAFE) -> dict:
         """The flag with ``default`` for the environment and one segment override per owner."""

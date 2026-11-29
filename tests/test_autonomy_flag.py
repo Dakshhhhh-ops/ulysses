@@ -408,7 +408,7 @@ def test_setup_on_v1_creates_a_feature_segment_and_its_state():
     assert ("/api/v1/features/feature-segments/", {"feature": 5, "segment": 77, "environment": 9}) in posts
     st = next(b for p, b in posts if p == "/api/v1/features/featurestates/")
     assert st == {"feature": 5, "environment": 9, "feature_segment": 31, "enabled": True,
-                  "feature_state_value": "signed"}
+                  "feature_state_value": {"type": "unicode", "string_value": "signed"}}
 
 
 # ---- replay -----------------------------------------------------------------------------------------
