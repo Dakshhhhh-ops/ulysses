@@ -1,0 +1,302 @@
+{
+  "contracts": [
+    {
+      "hash": "sha256:d4c2a9a8832a0c2e5556a39f952bb7da33df23e82785fcd1be6a0eaae719084b",
+      "signatures": [
+        {
+          "role": "owner",
+          "signature": "2D9b8HAJTLUNNC5qxE0I1Lrq9vi51YMUGr08Iy2tuMWHsSJYaoYQheElN6NWOzTSSnGYMjWT1rBXQXXLTifHDw==",
+          "signer": "maya"
+        }
+      ],
+      "toml": "# Ulysses stop contract.\n# Sign it before the experiment starts. Its hash is written into the\n# experiment's hypothesis field in Flagsmith. Editing any value changes the\n# hash, and a changed contract needs fresh signatures.\n\nulysses_contract = 2\nhypothesis = \"A/A check: both headline variations are identical, so neither should win.\"\nguardrails = [\n    { name = \"ulysses_refund_request\", direction = \"not_increase\", alpha = 0.01 },\n]\nrequire_guardrail_results_to_ship = true\n\n[experiment]\nproject = 0\nenvironment = \"A9872CPTAK36HvgL3ES2CL\"\nexperiment = 2717\nflag = \"ulysses_headline_aa\"\ncontrol = \"control\"\ntreatment = \"twin\"\n\n[primary_metric]\nname = \"ulysses_purchase\"\ndirection = \"increase\"\n\n[horizon]\nidentities_per_arm = 1088\nlooks = 30\nmin_minutes_between_looks = 5\n\n[boundary]\nspending = \"lan_demets_obrien_fleming\"\nalpha = 0.05\nsides = \"two_sided\"\n\n[[boundary.planned]]\nlook = 1\nfraction = 0.033333\nidentities_per_arm = 37\n\n[[boundary.planned]]\nlook = 2\nfraction = 0.066667\nidentities_per_arm = 73\n\n[[boundary.planned]]\nlook = 3\nfraction = 0.1\nidentities_per_arm = 109\nz = 6.9913\nchance_to_win = 1.0\n\n[[boundary.planned]]\nlook = 4\nfraction = 0.133333\nidentities_per_arm = 146\nz = 6.0273\nchance_to_win = 1.0\n\n[[boundary.planned]]\nlook = 5\nfraction = 0.166667\nidentities_per_arm = 182\nz = 5.3679\nchance_to_win = 1.0\n\n[[boundary.planned]]\nlook = 6\nfraction = 0.2\nidentities_per_arm = 218\nz = 4.8821\nchance_to_win = 0.999999\n\n[[boundary.planned]]\nlook = 7\nfraction = 0.233333\nidentities_per_arm = 254\nz = 4.5062\nchance_to_win = 0.999997\n\n[[boundary.planned]]\nlook = 8\nfraction = 0.266667\nidentities_per_arm = 291\nz = 4.2049\nchance_to_win = 0.999987\n\n[[boundary.planned]]\nlook = 9\nfraction = 0.3\nidentities_per_arm = 327\nz = 3.9566\nchance_to_win = 0.999962\n\n[[boundary.planned]]\nlook = 10\nfraction = 0.333333\nidentities_per_arm = 363\nz = 3.7475\nchance_to_win = 0.999911\n\n[[boundary.planned]]\nlook = 11\nfraction = 0.366667\nidentities_per_arm = 399\nz = 3.5684\nchance_to_win = 0.99982\n\n[[boundary.planned]]\nlook = 12\nfraction = 0.4\nidentities_per_arm = 436\nz = 3.4126\nchance_to_win = 0.999678\n\n[[boundary.planned]]\nlook = 13\nfraction = 0.433333\nidentities_per_arm = 472\nz = 3.2757\nchance_to_win = 0.999473\n\n[[boundary.planned]]\nlook = 14\nfraction = 0.466667\nidentities_per_arm = 508\nz = 3.154\nchance_to_win = 0.999195\n\n[[boundary.planned]]\nlook = 15\nfraction = 0.5\nidentities_per_arm = 544\nz = 3.0449\nchance_to_win = 0.998836\n\n[[boundary.planned]]\nlook = 16\nfraction = 0.533333\nidentities_per_arm = 581\nz = 2.9464\nchance_to_win = 0.998393\n\n[[boundary.planned]]\nlook = 17\nfraction = 0.566667\nidentities_per_arm = 617\nz = 2.8569\nchance_to_win = 0.997861\n\n[[boundary.planned]]\nlook = 18\nfraction = 0.6\nidentities_per_arm = 653\nz = 2.7751\nchance_to_win = 0.997241\n\n[[boundary.planned]]\nlook = 19\nfraction = 0.633333\nidentities_per_arm = 690\nz = 2.6999\nchance_to_win = 0.996532\n\n[[boundary.planned]]\nlook = 20\nfraction = 0.666667\nidentities_per_arm = 726\nz = 2.6306\nchance_to_win = 0.995738\n\n[[boundary.planned]]\nlook = 21\nfraction = 0.7\nidentities_per_arm = 762\nz = 2.5663\nchance_to_win = 0.99486\n\n[[boundary.planned]]\nlook = 22\nfraction = 0.733333\nidentities_per_arm = 798\nz = 2.5065\nchance_to_win = 0.993903\n\n[[boundary.planned]]\nlook = 23\nfraction = 0.766667\nidentities_per_arm = 835\nz = 2.4507\nchance_to_win = 0.992871\n\n[[boundary.planned]]\nlook = 24\nfraction = 0.8\nidentities_per_arm = 871\nz = 2.3985\nchance_to_win = 0.991769\n\n[[boundary.planned]]\nlook = 25\nfraction = 0.833333\nidentities_per_arm = 907\nz = 2.3495\nchance_to_win = 0.9906\n\n[[boundary.planned]]\nlook = 26\nfraction = 0.866667\nidentities_per_arm = 943\nz = 2.3034\nchance_to_win = 0.989371\n\n[[boundary.planned]]\nlook = 27\nfraction = 0.9\nidentities_per_arm = 980\nz = 2.2598\nchance_to_win = 0.988085\n\n[[boundary.planned]]\nlook = 28\nfraction = 0.933333\nidentities_per_arm = 1016\nz = 2.2187\nchance_to_win = 0.986747\n\n[[boundary.planned]]\nlook = 29\nfraction = 0.966667\nidentities_per_arm = 1052\nz = 2.1797\nchance_to_win = 0.985362\n\n[[boundary.planned]]\nlook = 30\nfraction = 1.0\nidentities_per_arm = 1088\nz = 2.1428\nchance_to_win = 0.983934\n\n[actions]\nwin = \"ship_treatment\"\nloss = \"keep_control\"\nhorizon = \"keep_control\"\nguardrail_breach = \"keep_control\"\n\n[owner]\nname = \"maya\"\npublic_key = \"ed25519:/V5z6KSmlLfoGOClcWITV+mx/FLklINstJaZBSEEKC8=\"\n\n[second_signer]\nname = \"sam\"\npublic_key = \"ed25519:W6QVawXQUy5U1QDTAPWddOQ3JOqDY/AWlTswKeUTBgE=\"\n\n[validity]\nstart_within_days = 30\n\n[design]\nbaseline_rate = 0.1\nmin_relative_lift = 0.5\npower = 0.8\n\n[sample_ratio]\np_threshold = 0.001\nmin_total = 100\n\n[sample_ratio.split]\ncontrol = 50.0\ntwin = 50.0\n\n[health]\nblock_ship_when_unhealthy = true\n"
+    }
+  ],
+  "deviations": [],
+  "experiment": {
+    "environment": "A9872CPTAK36HvgL3ES2CL",
+    "experiment_id": 2717
+  },
+  "exported_by": "ulysses 0.1.0 export-bundle",
+  "flagsmith_final": {
+    "flag": "ulysses_headline_aa",
+    "hypothesis": "A/A check: both headline variations are identical, so neither should win.\n[Ulysses] Governed by stop contract sha256:d4c2a9a8832a0c2e5556a39f952bb7da33df23e82785fcd1be6a0eaae719084b (owner maya; amendments need sam). Stop rule: Lan-DeMets O'Brien-Fleming, alpha 0.05 two-sided, up to 30 looks, horizon 1088 identities per arm.\n[Ulysses] Contract d4c2a9a8832a fired: horizon. Executed 'keep control' after the owner's signed confirmation; flag ulysses_headline_aa now serves control to everyone.",
+    "rollout_decision": "control",
+    "rollout_variant": null,
+    "source": "read from Flagsmith's experiment endpoint at export",
+    "status": "completed",
+    "variations": [
+      {
+        "key": "control",
+        "option_id": null
+      },
+      {
+        "key": "twin",
+        "option_id": 38634
+      }
+    ]
+  },
+  "key_rotations": [],
+  "looks": [
+    {
+      "contract_hash": "sha256:d4c2a9a8832a0c2e5556a39f952bb7da33df23e82785fcd1be6a0eaae719084b",
+      "flagsmith": {
+        "identities": {
+          "control": 258,
+          "twin": 274
+        },
+        "metrics": {
+          "ulysses_purchase": {
+            "chance_to_win": 0.7742419515242149,
+            "direction": "up",
+            "lift": 0.1908544439673679
+          },
+          "ulysses_purchase@twin": {
+            "chance_to_win": 0.7742419515242149,
+            "direction": "up",
+            "lift": 0.1908544439673679
+          },
+          "ulysses_refund_request": {
+            "chance_to_win": 0.3833639292173706,
+            "direction": "down",
+            "lift": 0.15085158150851583
+          },
+          "ulysses_refund_request@twin": {
+            "chance_to_win": 0.3833639292173706,
+            "direction": "down",
+            "lift": 0.15085158150851583
+          }
+        },
+        "srm_p_value": null
+      },
+      "id": "L0001-56e08eba",
+      "recorded": {
+        "action": null,
+        "boundary_chance": 0.9999958320900755,
+        "boundary_z": 4.4564,
+        "chance_to_win": 0.7742419515242149,
+        "counted": true,
+        "fraction": 0.237132,
+        "guardrail": null,
+        "guardrails": [
+          {
+            "boundary_z": 2.7047,
+            "chance_worse": 0.6166360707826294,
+            "name": "ulysses_refund_request",
+            "state": "pass"
+          }
+        ],
+        "identities_per_arm": 258,
+        "look_number": 1,
+        "outcome": "hold"
+      },
+      "seq": 1
+    },
+    {
+      "contract_hash": "sha256:d4c2a9a8832a0c2e5556a39f952bb7da33df23e82785fcd1be6a0eaae719084b",
+      "flagsmith": {
+        "identities": {
+          "control": 542,
+          "twin": 549
+        },
+        "metrics": {
+          "ulysses_purchase": {
+            "chance_to_win": 0.6644299880445098,
+            "direction": "up",
+            "lift": 0.06839334281508093
+          },
+          "ulysses_purchase@twin": {
+            "chance_to_win": 0.6644299880445098,
+            "direction": "up",
+            "lift": 0.06839334281508093
+          },
+          "ulysses_refund_request": {
+            "chance_to_win": 0.8294662791432365,
+            "direction": "down",
+            "lift": -0.22736992159657873
+          },
+          "ulysses_refund_request@twin": {
+            "chance_to_win": 0.8294662791432365,
+            "direction": "down",
+            "lift": -0.22736992159657873
+          }
+        },
+        "srm_p_value": null
+      },
+      "id": "L0002-7c95ba6d",
+      "recorded": {
+        "action": null,
+        "boundary_chance": 0.9985065995713471,
+        "boundary_z": 2.9691,
+        "chance_to_win": 0.6644299880445098,
+        "counted": true,
+        "fraction": 0.498162,
+        "guardrail": null,
+        "guardrails": [
+          {
+            "boundary_z": 2.701,
+            "chance_worse": 0.17053372085676355,
+            "name": "ulysses_refund_request",
+            "state": "pass"
+          }
+        ],
+        "identities_per_arm": 542,
+        "look_number": 2,
+        "outcome": "hold"
+      },
+      "seq": 2
+    },
+    {
+      "contract_hash": "sha256:d4c2a9a8832a0c2e5556a39f952bb7da33df23e82785fcd1be6a0eaae719084b",
+      "flagsmith": {
+        "identities": {
+          "control": 841,
+          "twin": 887
+        },
+        "metrics": {
+          "ulysses_purchase": {
+            "chance_to_win": 0.7469798637683259,
+            "direction": "up",
+            "lift": 0.0835883395071669
+          },
+          "ulysses_purchase@twin": {
+            "chance_to_win": 0.7469798637683259,
+            "direction": "up",
+            "lift": 0.0835883395071669
+          },
+          "ulysses_refund_request": {
+            "chance_to_win": 0.6429696474345252,
+            "direction": "down",
+            "lift": -0.07748560285200648
+          },
+          "ulysses_refund_request@twin": {
+            "chance_to_win": 0.6429696474345252,
+            "direction": "down",
+            "lift": -0.07748560285200648
+          }
+        },
+        "srm_p_value": null
+      },
+      "id": "L0003-1767a7ed",
+      "recorded": {
+        "action": null,
+        "boundary_chance": 0.9896897739124755,
+        "boundary_z": 2.3149,
+        "chance_to_win": 0.7469798637683259,
+        "counted": true,
+        "fraction": 0.772978,
+        "guardrail": null,
+        "guardrails": [
+          {
+            "boundary_z": 2.6958,
+            "chance_worse": 0.3570303525654748,
+            "name": "ulysses_refund_request",
+            "state": "pass"
+          }
+        ],
+        "identities_per_arm": 841,
+        "look_number": 3,
+        "outcome": "hold"
+      },
+      "seq": 3
+    },
+    {
+      "contract_hash": "sha256:d4c2a9a8832a0c2e5556a39f952bb7da33df23e82785fcd1be6a0eaae719084b",
+      "flagsmith": {
+        "identities": {
+          "control": 1115,
+          "twin": 1184
+        },
+        "metrics": {
+          "ulysses_purchase": {
+            "chance_to_win": 0.8302939052864482,
+            "direction": "up",
+            "lift": 0.10349133642845305
+          },
+          "ulysses_purchase@twin": {
+            "chance_to_win": 0.8302939052864482,
+            "direction": "up",
+            "lift": 0.10349133642845305
+          },
+          "ulysses_refund_request": {
+            "chance_to_win": 0.6661150477591342,
+            "direction": "down",
+            "lift": -0.07638708419958426
+          },
+          "ulysses_refund_request@twin": {
+            "chance_to_win": 0.6661150477591342,
+            "direction": "down",
+            "lift": -0.07638708419958426
+          }
+        },
+        "srm_p_value": null
+      },
+      "id": "L0004-334a6112",
+      "recorded": {
+        "action": "keep_control",
+        "boundary_chance": 0.97860029884593,
+        "boundary_z": 2.0257,
+        "chance_to_win": 0.8302939052864482,
+        "counted": true,
+        "fraction": 1.0,
+        "guardrail": null,
+        "guardrails": [
+          {
+            "boundary_z": 2.7319,
+            "chance_worse": 0.3338849522408658,
+            "name": "ulysses_refund_request",
+            "state": "pass"
+          }
+        ],
+        "identities_per_arm": 1115,
+        "look_number": 4,
+        "outcome": "horizon"
+      },
+      "seq": 4
+    }
+  ],
+  "note": "Ulysses verification bundle. Check it with `ulysses verify --bundle <this file>`: no service and no Flagsmith needed. It holds no timestamps and no keys other than the signers' public keys.",
+  "outcomes": [
+    {
+      "action": "keep_control",
+      "authorised_by": "owner_tap",
+      "confirm_signature": "tQ1/QkP8JV8G0m69seBe8qTmudNRQS2RzraYHzlGmi6ZTGmmXzJ4gdGScFyBGaReXHONkRqoeMttU/+EkIlNDg==",
+      "confirm_signer": "maya",
+      "contract_hash": "sha256:d4c2a9a8832a0c2e5556a39f952bb7da33df23e82785fcd1be6a0eaae719084b",
+      "id": "P-84c051c10bdc",
+      "look_id": "L0004-334a6112",
+      "outcome": "horizon",
+      "result": {
+        "authorised_by": "owner_tap",
+        "authorised_text": "confirmed by maya's signed tap",
+        "feature_health": {
+          "action": "keep_control",
+          "environment": "ulysses-demo",
+          "events_for_flag": 0,
+          "feature_id": 308172,
+          "rule": "block_ship_when_unhealthy",
+          "state": "healthy",
+          "unhealthy": []
+        },
+        "flag": "ulysses_headline_aa",
+        "flagsmith": {
+          "request": {
+            "rollout_decision": "control"
+          },
+          "response_status": "completed"
+        },
+        "serving": "control"
+      },
+      "state": "executed"
+    }
+  ],
+  "public_keys": {
+    "maya": "ed25519:/V5z6KSmlLfoGOClcWITV+mx/FLklINstJaZBSEEKC8=",
+    "sam": "ed25519:W6QVawXQUy5U1QDTAPWddOQ3JOqDY/AWlTswKeUTBgE="
+  },
+  "traffic": {
+    "detail": "visitors simulated by examples/shop/visitors.py; Flagsmith assigns the variations",
+    "kind": "synthetic"
+  },
+  "ulysses_bundle": 1
+}

@@ -48,6 +48,12 @@ Put the same block in `.cursor/mcp.json` in your project (or `~/.cursor/mcp.json
 
 Cursor lists the server under Settings, MCP, where you can switch it on.
 
+## Claude Code
+
+`claude -p --mcp-config <file> --strict-mcp-config --tools "" --allowedTools "mcp__ulysses__*"` with the same
+`ulysses` server block gives Claude Code the Ulysses tools and no built-in tools. `examples/claude_code/` runs it
+this way, and one live run on Flagsmith Cloud is written up in [CLAUDE-CODE.md](CLAUDE-CODE.md).
+
 ## What not to add
 
 Do not add Flagsmith's own MCP server, or any `FLAGSMITH_*` variable, to the same client. On open-source Flagsmith every key that can read experiments can also change flags, so that would hand the agent a way around the contract (see Limitations in the README). If your client config file holds the agent token, keep it out of git; `ulysses init` already lists the `ulysses.mcp.json` it writes in `.gitignore`.
