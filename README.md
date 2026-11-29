@@ -148,6 +148,13 @@ Flagsmith does the assignment, the measurement, the inference and the rollout. U
 | The official Flagsmith MCP server | `ulysses init --with-flagsmith-mcp` | We opened a fix for its `update_experiment` upstream: [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) |
 | Flagsmith's statistics docs | `uv run ulysses calibrate offline` | The peeking fix upstream: [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) |
 
+In Flagsmith's own dashboard ([docs/FLAGSMITH-SCREENS.md](docs/FLAGSMITH-SCREENS.md)):
+
+| The contract hash in the experiment's hypothesis | `ulysses patrol` in Feature Health | The flag that grounds the agent |
+|---|---|---|
+| ![Flagsmith experiment 385: the hypothesis carries the Ulysses contract hash and its outcome, keep control at the horizon, under Flagsmith's own 92% Winner banner](docs/screenshots/flagsmith-hypothesis.png) | ![Flagsmith Feature Health: Ulysses patrol, Winning too early, 99.7% vs 99.998% needed at 28% of planned size](docs/screenshots/flagsmith-feature-health.png) | ![Flagsmith segment override on ulysses_agent_autonomy: owner maya, value signed](docs/screenshots/flagsmith-autonomy-override.png) |
+| Flagsmith's banner says "Consider rolling out bold" at 92%; the signed contract kept control. | A Winning-too-early warning inside Flagsmith, with no contract. | One segment override per owner: `off`, `ask` or `signed`. |
+
 Without Flagsmith, Ulysses has nothing to read, nothing to sign against and nothing to roll out.
 
 ## Agent skill (Track 04)
