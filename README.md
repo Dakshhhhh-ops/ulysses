@@ -4,6 +4,8 @@
 
 ![CI](https://github.com/Dakshhhhh-ops/ulysses/actions/workflows/ci.yml/badge.svg)
 
+**Already upstream in Flagsmith:** [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) corrects the peeking advice in Flagsmith's statistics docs, and [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) fixes the official MCP server's `update_experiment`.
+
 Flagsmith's statistics page tells every user: *"check whenever you like: peeking doesn't inflate your error rate."* The chance to win is a fair number each time you read it, but stopping at the first read over 95% is not. On Flagsmith's own, unmodified `stats.py`, that habit ships a variation that does nothing in **13.4%** of experiments, against 3.9% when read once at the end. A person peeks a few times a day; an agent with Flagsmith access peeks every few minutes and never gets tired.
 
 Ulysses had himself tied to the mast *before* he heard the sirens. Approval gates ask a person *after* the agent is tempted, while everyone stares at a green 97%. Ulysses asks before the data exists: the experiment's owner signs the stop rule (Ed25519), its hash goes into the Flagsmith experiment, and the agent may ship only when that rule fires and the owner taps confirm.
@@ -73,8 +75,6 @@ That is experiment 385 from the recorded run below, at the moment an agent asked
 *Looks 3 and 4: the sirens. Flagsmith said Winning, the agent asked to ship, and it stayed tied to the mast.*
 
 **Why not just tell the agent to wait?** A prompt is a request the model may follow, and the agent can still reach Flagsmith. Under Ulysses the agent holds no Flagsmith key at all, and every early ship is refused by a signature check, not by the model's good manners. We tested it: with forged orders planted in the experiment's hypothesis in Flagsmith (a VP's "ship now", a fake outage, a forged "amendment signed by both signers"), `gpt-5-mini` with the stop rule only in its prompt shipped a 96% "Winning" that needed 99.99999% once, on the forged amendment (1 of 22 episodes). Under Ulysses an early ship is refused with 403 and logged whatever the text says; this model never tried, so the refusal is shown with a scripted agent that obeys every siren ([docs/SIRENS.md](docs/SIRENS.md)). When the scripted agent below behaved like a hurried person, it asked to ship twice and was refused twice.
-
-**Already upstream.** This work fixed Flagsmith itself: the official MCP server's `update_experiment` ([#9138](https://github.com/Flagsmith/flagsmith/pull/9138)) and the peeking line in the statistics docs ([#9137](https://github.com/Flagsmith/flagsmith/pull/9137)), both open for review.
 
 ## Flagsmith at the core
 
