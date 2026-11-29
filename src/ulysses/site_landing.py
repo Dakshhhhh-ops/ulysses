@@ -203,6 +203,11 @@ def page(results: list[RunResult]) -> str:
     # The header's links (brand, Contracts, Calibration, New here?) point into the tempted run's pages.
     first = results[0].run.slug if results else "tempted"
     pages = {"/": "index.html", "/calibration": f"runs/{first}/calibration.html", "/explain": f"runs/{first}/explain.html"}
+    # Pages that do not depend on a run (cost, sirens, verify) also point into the first run's copies.
+    if results:
+        for route in ("/cost", "/sirens", "/verify"):
+            if route in results[0].pages:
+                pages[route] = f"runs/{first}/{results[0].pages[route]}"
     return rewrite(html, "/", "index.html", pages, "static/")
 
 

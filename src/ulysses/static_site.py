@@ -366,6 +366,8 @@ def broken_links(out: Path) -> list[str]:
     for f in sorted(out.rglob("*.html")):
         text = f.read_text(encoding="utf-8")
         here = f.relative_to(out).as_posix()
+        if here.startswith("static/"):  # assets and templates copied as they are, not pages
+            continue
         for m in re.finditer(r'data-static-missing="([^"]*)"', text):
             bad.append(f"{here}: link to a page that was not exported: {m.group(1)}")
         for m in re.finditer(r'''(?:\bfrom\s*|\bimport\s*\(\s*)["'](/[^"']*)''', text):
