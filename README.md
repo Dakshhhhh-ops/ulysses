@@ -4,6 +4,8 @@
 
 ![CI](https://github.com/Dakshhhhh-ops/ulysses/actions/workflows/ci.yml/badge.svg)
 
+**Add it to Claude Code in one line** (after `ulysses init`, which writes the token, and with `ulysses serve` running): `claude mcp add ulysses -e ULYSSES_URL=http://127.0.0.1:8200 -e ULYSSES_AGENT_TOKEN=<token from .env> -- uvx --from git+https://github.com/Dakshhhhh-ops/ulysses ulysses mcp`
+
 **See it with nothing to install:** [dakshhhhh-ops.github.io/ulysses](https://dakshhhhh-ops.github.io/ulysses/), four recorded runs played through the real contract service, in four clicks.
 
 Flagsmith's statistics page tells every user: *"check whenever you like: peeking doesn't inflate your error rate."* The chance to win is a fair number each time you read it, but stopping at the first read over 95% is not. On Flagsmith's own, unmodified `stats.py`, that habit ships a variation that does nothing in **13.4%** of experiments, against 3.9% when read once at the end. A person peeks a few times a day; an agent with Flagsmith access peeks every few minutes and never gets tired.
