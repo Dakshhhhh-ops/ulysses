@@ -776,11 +776,35 @@ class _GetOnly(httpx.HTTPTransport):
         return super().handle_request(request)
 
 
-def _check_key() -> str:
-    for name in ("FLAGSMITH_API_KEY", "FLAGSMITH_ADMIN_KEY", "FLAGSMITH_API_TOKEN"):
+DEFAULT_CHECK_LIFT = 0.10  # check.DEFAULT_MIN_LIFT, without importing scipy to build the parser
+
+
+def _host_key_name(url: str) -> str:
+    """The Flagsmith CLI v2 name for a host-scoped key (its documented convention for self-hosted Flagsmith):
+    https://flagsmith.corp-internal.io:8000 -> FLAGSMITH_API_KEY_flagsmith_corp__internal_io_8000."""
+    from urllib.parse import urlparse
+
+    u = urlparse(url if "//" in url else "//" + url)
+    host = (u.hostname or "") + (f":{u.port}" if u.port else "")
+    return "FLAGSMITH_API_KEY_" + host.replace("-", "__").replace(".", "_").replace(":", "_")
+
+
+def _check_key(url: str | None = None) -> str:
+    names = ([_host_key_name(url)] if url else []) + ["FLAGSMITH_API_KEY", "FLAGSMITH_ADMIN_KEY", "FLAGSMITH_API_TOKEN"]
+    for name in names:
         if os.environ.get(name):
             return os.environ[name]
     return ""
+
+
+MISSING_KEY_HELP = (
+    "ulysses check needs a Flagsmith organisation API key with admin rights (Flagsmith's experiment endpoints "
+    "require one). Get one in the Flagsmith dashboard: click your organisation name in the top navigation, open "
+    "Organisation Settings > API Access, click Create API Key and give it admin rights. Then run: "
+    "FLAGSMITH_API_KEY=<key> ulysses check <experiment id>. If you use the Flagsmith CLI v2, the same "
+    "FLAGSMITH_API_KEY works, and for self-hosted Flagsmith its host-scoped variable (for example "
+    "FLAGSMITH_API_KEY_localhost_8000) is read too. A 'flagsmith login' session is not read: where the CLI keeps "
+    "it is not documented. ulysses check only sends GET requests with the key.")
 
 
 def print_check(r, show=None) -> None:
@@ -789,6 +813,9 @@ def print_check(r, show=None) -> None:
 
     show = show or console
     e = r.experiment
+    if getattr(r, "headline", ""):
+        c = {0: "green", 3: "red", 4: "red", 5: "yellow"}.get(r.exit_code, "bold")
+        show.print(f"[bold {c}]{escape(r.headline)}[/]")
     show.print(f"[bold]Experiment {e.get('id')}[/] {escape(str(e.get('name', '')))} ({escape(str(e.get('status', '')))}), "
                f"flag {escape(str(e.get('flag', '')))}, primary metric {escape(str(r.metric))}")
     if r.planned_per_arm is not None:
@@ -830,27 +857,53 @@ def cmd_check(a) -> None:
     from .flagsmith.gateway import FlagsmithError
     from .flagsmith.rest import RestFlagsmith
 
+    from .check import find_environments
+
     _env()
+    experiment = a.experiment if a.experiment is not None else a.experiment_id
+    if experiment is None:
+        fail("which experiment? give its id: ulysses check <experiment id>")
+    if a.experiment is not None and a.experiment_id is not None and a.experiment != a.experiment_id:
+        fail("two different experiment ids given (positional and --experiment)")
     url = a.flagsmith_url or os.environ.get("FLAGSMITH_API_URL") or "https://api.flagsmith.com"
-    environment = a.environment or os.environ.get("FLAGSMITH_ENVIRONMENT", "")
-    if not environment:
-        fail("which environment? Flagsmith keeps experiments per environment",
-             "pass --environment <environment key>, or set FLAGSMITH_ENVIRONMENT")
-    key = _check_key()
+    key = _check_key(url)
     if not key:
-        fail("no Flagsmith key: set FLAGSMITH_API_KEY (an organisation API key; Flagsmith's experiment "
-             "endpoints need one with admin rights)", "ulysses check only reads; it never writes with the key")
+        fail("no Flagsmith key", MISSING_KEY_HELP)
     if a.planned_per_arm is not None and a.min_lift is not None:
         fail("give --planned-per-arm or --min-lift, not both")
     fs = RestFlagsmith(url, key, auth_scheme=a.auth_scheme, transport=_GetOnly())
+    environment = a.environment or os.environ.get("FLAGSMITH_ENVIRONMENT", "")
+    found_note = None
+    if not environment:
+        try:
+            found, skipped = find_environments(fs, experiment)
+        except FlagsmithError as exc:
+            fail(f"could not list environments to find experiment {experiment}: {exc}",
+                 "pass --environment <environment key>, or use an organisation API key with admin rights")
+        if not found:
+            fail(f"no environment this key can see holds experiment {experiment}"
+                 + (f" ({len(skipped)} environment(s) could not be read)" if skipped else ""),
+                 "check the id and the key's organisation, or pass --environment <environment key>")
+        if len(found) > 1:
+            fail(f"experiment {experiment} is in {len(found)} environments: "
+                 + "; ".join(f"{m.environment_name} ({m.environment_key}) in {m.project}" for m in found),
+                 "pass --environment <environment key> to pick one")
+        m = found[0]
+        environment = m.environment_key
+        found_note = (f"Found experiment {experiment} in environment {m.environment_name!r} ({m.environment_key}), "
+                      f"project {m.project!r}, organisation {m.organisation!r}.")
+    default_lift = a.default_min_lift or None
     try:
-        report = check(fs, environment, a.experiment, planned_per_arm=a.planned_per_arm, min_lift=a.min_lift,
-                       power=a.power, looks=a.looks, alpha=a.alpha, metric=a.metric)
+        report = check(fs, environment, experiment, planned_per_arm=a.planned_per_arm, min_lift=a.min_lift,
+                       power=a.power, looks=a.looks, alpha=a.alpha, metric=a.metric,
+                       default_min_lift=default_lift)
     except FlagsmithError as exc:
-        fail(f"could not read experiment {a.experiment} from Flagsmith: {exc}",
+        fail(f"could not read experiment {experiment} from Flagsmith: {exc}",
              "check --flagsmith-url, --environment and the key")
     except ValueError as exc:
         fail(str(exc))
+    if found_note:
+        report.notes.insert(0, found_note)
     if a.json:
         print(json.dumps(report.to_dict(), indent=2, sort_keys=True, default=str))
     else:
@@ -1109,17 +1162,23 @@ def build_parser() -> argparse.ArgumentParser:
                        description="Read an experiment's latest results from Flagsmith (GET only) and set each "
                                    "treatment's chance to win against the boundary a default Ulysses contract "
                                    "would need at this size. Exit 0: no treatment is Winning too early; 3: "
-                                   "Flagsmith says Winning but the boundary is not crossed; 4: a guardrail "
-                                   "breach; 5: Winning but no planned size, so no verdict; 1: error. "
-                                   "Key: FLAGSMITH_API_KEY (or FLAGSMITH_ADMIN_KEY).")
+                                   "Flagsmith says Winning but the boundary is not crossed (at this plan, or "
+                                   "under any plan); 4: a guardrail breach; 5: no plan given or assumable and "
+                                   "the reading is above the universal floor, so no verdict; 1: error. "
+                                   "Key: FLAGSMITH_API_KEY (or FLAGSMITH_ADMIN_KEY). The environment is found "
+                                   "from the experiment id when --environment is not given.")
     s.add_argument("--flagsmith-url", help="default FLAGSMITH_API_URL, else https://api.flagsmith.com")
     s.add_argument("--environment", help="environment key (default FLAGSMITH_ENVIRONMENT)")
-    s.add_argument("--experiment", type=int, required=True, help="Flagsmith experiment id")
+    s.add_argument("experiment_id", nargs="?", type=int, help="Flagsmith experiment id")
+    s.add_argument("--experiment", type=int, help="Flagsmith experiment id (same as the positional id)")
     s.add_argument("--planned-per-arm", type=int, help="identities per arm the experiment was meant to reach")
     s.add_argument("--min-lift", type=float,
                    help="instead of --planned-per-arm: the smallest relative lift that matters (e.g. 0.1); the "
                         "planned size is sized from control's baseline as `ulysses horizon` does")
     s.add_argument("--power", type=float, default=0.8, help="with --min-lift (default 0.8)")
+    s.add_argument("--default-min-lift", type=float, default=DEFAULT_CHECK_LIFT,
+                   help="with no --planned-per-arm or --min-lift: size an ASSUMED plan from this smallest relative "
+                        "lift and control's baseline, labelled as an assumption (default 0.1; 0 turns it off)")
     s.add_argument("--looks", type=int, default=1,
                    help="how many times the results have been read and could have been acted on, this read "
                         "included (default 1, the most lenient boundary)")
