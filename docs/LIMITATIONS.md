@@ -5,6 +5,7 @@ What Ulysses does not do, and what the evidence in this repository does not show
 ## The evidence
 
 - **No user traffic.** Offline numbers are simulations on Flagsmith's own `stats.py`. Live numbers come from Flagsmith's results endpoint, but the identities are synthetic, sent through Flagsmith's Python SDK. See [STATISTICS.md](STATISTICS.md).
+- **Real users only as a backtest.** [REAL-DATA.md](REAL-DATA.md) replays three public A/B datasets of real users (Cookie Cats, Hillstrom, ASOS) through the same engine and rules, offline. Two of them have no timestamps (file order stands in for arrival order) and no license, and none ran through a Flagsmith instance.
 - **The live batches are small.** They cannot separate the rules, and false "Winning" moments were rare in them (1 of 60 experiments in the two signed-contract batches). The 10,000-run simulation carries the claim about how often a false "Winning" happens.
 - **The language-model runs used a test double.** The Gemini transcripts are real model outputs against the real contract service, but Flagsmith was the test double with fixture results. Only three of the four scenarios were recorded, and no `--llm` run against a live Flagsmith was recorded: the Gemini free-tier quota ran out (`examples/llm_agent/transcripts/gemini-spike.json` shows the 429 quota errors).
 - **The confirm-page screenshot is a UI fixture** over a test double of Flagsmith, not live data.

@@ -1,0 +1,963 @@
+{
+ "label": "Real users from public A/B datasets, replayed through Flagsmith's unmodified stats.py. Not simulated traffic; in the A/A part only the split into two arms is randomised.",
+ "engine": {
+  "constants.py": {
+   "origin": "..\\..\\reference\\flagsmith\\api\\experimentation\\constants.py",
+   "sha256": "d77d20ab300a198ca3ebacbace2c5ac22fc61529bff64ad166e9c55f10d4564d",
+   "tag": "v2.295.2"
+  },
+  "stats.py": {
+   "origin": "..\\..\\reference\\flagsmith\\api\\experimentation\\stats.py",
+   "sha256": "97c5ebfca7c81a52ee234af24db5a831ec5f57bc9b461d23b50e5388d83bb880",
+   "tag": "v2.295.2"
+  }
+ },
+ "rules": {
+  "flagsmith_winning_over": 0.95,
+  "flagsmith_losing_under": 0.05,
+  "contract": "Ulysses decision.evaluate, Lan-DeMets O'Brien-Fleming spending, two-sided, alpha 0.05 (default) and 0.10 (the level of the 95%/5% thresholds)",
+  "floors": {
+   "min_identities_per_variant": 50,
+   "min_conversions_per_variant": 5
+  }
+ },
+ "sources": {
+  "cookie_cats": {
+   "title": "Cookie Cats mobile game A/B test (Tactile Entertainment), first gate at level 30 vs level 40",
+   "url": "https://raw.githubusercontent.com/ryanschaub/Mobile-Games-A-B-Testing-with-Cookie-Cats/master/cookie_cats.csv",
+   "origin": "DataCamp project 'Mobile Games A/B Testing with Cookie Cats' (https://www.datacamp.com/projects/184), also on Kaggle; the same file (git blob 5ed91a1baa8bb14e55ca60a7416efa5794187166) is mirrored in several GitHub repositories",
+   "license": "No license stated by the original publisher. Only aggregate counts derived from it are committed here.",
+   "real": "Real players of a released mobile game, as published by DataCamp.",
+   "order": "File row order (ascending userid). The file has no install timestamp, so this is an assumed arrival order; the order bootstrap covers other orders.",
+   "sha256": "5ab54d761fbddcd50de7b88e4eaf7837cba4569474f50c043a4d17ee342c46bd",
+   "bytes": 2707297,
+   "rows": 90189
+  },
+  "hillstrom": {
+   "title": "Kevin Hillstrom's MineThatData E-Mail Analytics challenge: 64,000 customers, Mens e-mail / Womens e-mail / no e-mail",
+   "url": "http://www.minethatdata.com/Kevin_Hillstrom_MineThatData_E-MailAnalytics_DataMiningChallenge_2008.03.20.csv",
+   "origin": "https://blog.minethatdata.com/2008/03/minethatdata-e-mail-analytics-and-data.html (also packaged by TensorFlow Datasets and scikit-uplift)",
+   "license": "No license stated; the author published it for open download and analysis. Only aggregate counts derived from it are committed here.",
+   "real": "Customers of a retailer in a randomised e-mail test, as published by the author (who does not state further provenance).",
+   "order": "File row order. The file has no timestamp, so this is an assumed arrival order; the order bootstrap covers other orders.",
+   "sha256": "0e5893329d8b93cefecc571777672028290ab69865718020c78c7284f291aece",
+   "bytes": 3964977,
+   "rows": 64000
+  }
+ },
+ "shuffles": 2000,
+ "looks": 30,
+ "results": [
+  {
+   "dataset": "cookie_cats",
+   "arm": "gate_30",
+   "metric": "retention_1",
+   "users": 44700,
+   "conversions": 20034,
+   "rate": 0.448188,
+   "split": "complete randomisation into two equal halves, arrival order kept",
+   "looks": 30,
+   "horizon_smaller_arm": 22350,
+   "expected_conversions_per_arm_at_horizon": 10017.0,
+   "seed": 9100,
+   "runs": 2000,
+   "first_95_or_5_rule": {
+    "winning": {
+     "count": 432,
+     "rate": 0.216,
+     "wilson95": [
+      0.1985,
+      0.2346
+     ]
+    },
+    "losing": {
+     "count": 510,
+     "rate": 0.255,
+     "wilson95": [
+      0.2364,
+      0.2746
+     ]
+    },
+    "any_call": {
+     "count": 942,
+     "rate": 0.471,
+     "wilson95": [
+      0.4492,
+      0.4929
+     ]
+    },
+    "mean_look_of_winning_stop": 8.09
+   },
+   "any_look_over_95": {
+    "count": 445,
+    "rate": 0.2225,
+    "wilson95": [
+     0.2048,
+     0.2413
+    ]
+   },
+   "final_read_only": {
+    "winning": {
+     "count": 112,
+     "rate": 0.056,
+     "wilson95": [
+      0.0467,
+      0.067
+     ]
+    },
+    "losing": {
+     "count": 117,
+     "rate": 0.0585,
+     "wilson95": [
+      0.049,
+      0.0697
+     ]
+    },
+    "any_call": {
+     "count": 229,
+     "rate": 0.1145,
+     "wilson95": [
+      0.1013,
+      0.1292
+     ]
+    }
+   },
+   "contract": {
+    "0.05": {
+     "win": {
+      "count": 59,
+      "rate": 0.0295,
+      "wilson95": [
+       0.0229,
+       0.0379
+      ]
+     },
+     "loss": {
+      "count": 55,
+      "rate": 0.0275,
+      "wilson95": [
+       0.0212,
+       0.0356
+      ]
+     },
+     "any_call": {
+      "count": 114,
+      "rate": 0.057,
+      "wilson95": [
+       0.0477,
+       0.068
+      ]
+     }
+    },
+    "0.1": {
+     "win": {
+      "count": 112,
+      "rate": 0.056,
+      "wilson95": [
+       0.0467,
+       0.067
+      ]
+     },
+     "loss": {
+      "count": 114,
+      "rate": 0.057,
+      "wilson95": [
+       0.0477,
+       0.068
+      ]
+     },
+     "any_call": {
+      "count": 226,
+      "rate": 0.113,
+      "wilson95": [
+       0.0999,
+       0.1276
+      ]
+     }
+    }
+   },
+   "seconds": 169.1
+  },
+  {
+   "dataset": "cookie_cats",
+   "arm": "gate_30",
+   "metric": "retention_7",
+   "users": 44700,
+   "conversions": 8502,
+   "rate": 0.190201,
+   "split": "complete randomisation into two equal halves, arrival order kept",
+   "looks": 30,
+   "horizon_smaller_arm": 22350,
+   "expected_conversions_per_arm_at_horizon": 4251.0,
+   "seed": 9101,
+   "runs": 2000,
+   "first_95_or_5_rule": {
+    "winning": {
+     "count": 410,
+     "rate": 0.205,
+     "wilson95": [
+      0.1879,
+      0.2233
+     ]
+    },
+    "losing": {
+     "count": 493,
+     "rate": 0.2465,
+     "wilson95": [
+      0.2281,
+      0.2659
+     ]
+    },
+    "any_call": {
+     "count": 903,
+     "rate": 0.4515,
+     "wilson95": [
+      0.4298,
+      0.4734
+     ]
+    },
+    "mean_look_of_winning_stop": 8.57
+   },
+   "any_look_over_95": {
+    "count": 421,
+    "rate": 0.2105,
+    "wilson95": [
+     0.1932,
+     0.2289
+    ]
+   },
+   "final_read_only": {
+    "winning": {
+     "count": 111,
+     "rate": 0.0555,
+     "wilson95": [
+      0.0463,
+      0.0664
+     ]
+    },
+    "losing": {
+     "count": 96,
+     "rate": 0.048,
+     "wilson95": [
+      0.0395,
+      0.0583
+     ]
+    },
+    "any_call": {
+     "count": 207,
+     "rate": 0.1035,
+     "wilson95": [
+      0.0909,
+      0.1176
+     ]
+    }
+   },
+   "contract": {
+    "0.05": {
+     "win": {
+      "count": 53,
+      "rate": 0.0265,
+      "wilson95": [
+       0.0203,
+       0.0345
+      ]
+     },
+     "loss": {
+      "count": 50,
+      "rate": 0.025,
+      "wilson95": [
+       0.019,
+       0.0328
+      ]
+     },
+     "any_call": {
+      "count": 103,
+      "rate": 0.0515,
+      "wilson95": [
+       0.0426,
+       0.0621
+      ]
+     }
+    },
+    "0.1": {
+     "win": {
+      "count": 95,
+      "rate": 0.0475,
+      "wilson95": [
+       0.039,
+       0.0577
+      ]
+     },
+     "loss": {
+      "count": 106,
+      "rate": 0.053,
+      "wilson95": [
+       0.044,
+       0.0637
+      ]
+     },
+     "any_call": {
+      "count": 201,
+      "rate": 0.1005,
+      "wilson95": [
+       0.0881,
+       0.1145
+      ]
+     }
+    }
+   },
+   "seconds": 136.3
+  },
+  {
+   "dataset": "cookie_cats",
+   "arm": "gate_40",
+   "metric": "retention_1",
+   "users": 45489,
+   "conversions": 20119,
+   "rate": 0.442283,
+   "split": "complete randomisation into two equal halves, arrival order kept",
+   "looks": 30,
+   "horizon_smaller_arm": 22744,
+   "expected_conversions_per_arm_at_horizon": 10059.3,
+   "seed": 9102,
+   "runs": 2000,
+   "first_95_or_5_rule": {
+    "winning": {
+     "count": 424,
+     "rate": 0.212,
+     "wilson95": [
+      0.1946,
+      0.2305
+     ]
+    },
+    "losing": {
+     "count": 495,
+     "rate": 0.2475,
+     "wilson95": [
+      0.2291,
+      0.2669
+     ]
+    },
+    "any_call": {
+     "count": 919,
+     "rate": 0.4595,
+     "wilson95": [
+      0.4378,
+      0.4814
+     ]
+    },
+    "mean_look_of_winning_stop": 7.55
+   },
+   "any_look_over_95": {
+    "count": 434,
+    "rate": 0.217,
+    "wilson95": [
+     0.1995,
+     0.2356
+    ]
+   },
+   "final_read_only": {
+    "winning": {
+     "count": 84,
+     "rate": 0.042,
+     "wilson95": [
+      0.0341,
+      0.0517
+     ]
+    },
+    "losing": {
+     "count": 102,
+     "rate": 0.051,
+     "wilson95": [
+      0.0422,
+      0.0615
+     ]
+    },
+    "any_call": {
+     "count": 186,
+     "rate": 0.093,
+     "wilson95": [
+      0.081,
+      0.1065
+     ]
+    }
+   },
+   "contract": {
+    "0.05": {
+     "win": {
+      "count": 47,
+      "rate": 0.0235,
+      "wilson95": [
+       0.0177,
+       0.0311
+      ]
+     },
+     "loss": {
+      "count": 66,
+      "rate": 0.033,
+      "wilson95": [
+       0.026,
+       0.0418
+      ]
+     },
+     "any_call": {
+      "count": 113,
+      "rate": 0.0565,
+      "wilson95": [
+       0.0472,
+       0.0675
+      ]
+     }
+    },
+    "0.1": {
+     "win": {
+      "count": 91,
+      "rate": 0.0455,
+      "wilson95": [
+       0.0372,
+       0.0555
+      ]
+     },
+     "loss": {
+      "count": 114,
+      "rate": 0.057,
+      "wilson95": [
+       0.0477,
+       0.068
+      ]
+     },
+     "any_call": {
+      "count": 205,
+      "rate": 0.1025,
+      "wilson95": [
+       0.09,
+       0.1166
+      ]
+     }
+    }
+   },
+   "seconds": 144.7
+  },
+  {
+   "dataset": "cookie_cats",
+   "arm": "gate_40",
+   "metric": "retention_7",
+   "users": 45489,
+   "conversions": 8279,
+   "rate": 0.182,
+   "split": "complete randomisation into two equal halves, arrival order kept",
+   "looks": 30,
+   "horizon_smaller_arm": 22744,
+   "expected_conversions_per_arm_at_horizon": 4139.4,
+   "seed": 9103,
+   "runs": 2000,
+   "first_95_or_5_rule": {
+    "winning": {
+     "count": 413,
+     "rate": 0.2065,
+     "wilson95": [
+      0.1893,
+      0.2248
+     ]
+    },
+    "losing": {
+     "count": 521,
+     "rate": 0.2605,
+     "wilson95": [
+      0.2417,
+      0.2802
+     ]
+    },
+    "any_call": {
+     "count": 934,
+     "rate": 0.467,
+     "wilson95": [
+      0.4452,
+      0.4889
+     ]
+    },
+    "mean_look_of_winning_stop": 8.17
+   },
+   "any_look_over_95": {
+    "count": 427,
+    "rate": 0.2135,
+    "wilson95": [
+     0.1961,
+     0.232
+    ]
+   },
+   "final_read_only": {
+    "winning": {
+     "count": 92,
+     "rate": 0.046,
+     "wilson95": [
+      0.0377,
+      0.0561
+     ]
+    },
+    "losing": {
+     "count": 108,
+     "rate": 0.054,
+     "wilson95": [
+      0.0449,
+      0.0648
+     ]
+    },
+    "any_call": {
+     "count": 200,
+     "rate": 0.1,
+     "wilson95": [
+      0.0876,
+      0.1139
+     ]
+    }
+   },
+   "contract": {
+    "0.05": {
+     "win": {
+      "count": 41,
+      "rate": 0.0205,
+      "wilson95": [
+       0.0151,
+       0.0277
+      ]
+     },
+     "loss": {
+      "count": 60,
+      "rate": 0.03,
+      "wilson95": [
+       0.0234,
+       0.0384
+      ]
+     },
+     "any_call": {
+      "count": 101,
+      "rate": 0.0505,
+      "wilson95": [
+       0.0417,
+       0.061
+      ]
+     }
+    },
+    "0.1": {
+     "win": {
+      "count": 84,
+      "rate": 0.042,
+      "wilson95": [
+       0.0341,
+       0.0517
+      ]
+     },
+     "loss": {
+      "count": 109,
+      "rate": 0.0545,
+      "wilson95": [
+       0.0454,
+       0.0653
+      ]
+     },
+     "any_call": {
+      "count": 193,
+      "rate": 0.0965,
+      "wilson95": [
+       0.0843,
+       0.1102
+      ]
+     }
+    }
+   },
+   "seconds": 145.7
+  },
+  {
+   "dataset": "hillstrom",
+   "arm": "No E-Mail",
+   "metric": "visit",
+   "users": 21306,
+   "conversions": 2262,
+   "rate": 0.106167,
+   "split": "complete randomisation into two equal halves, arrival order kept",
+   "looks": 30,
+   "horizon_smaller_arm": 10653,
+   "expected_conversions_per_arm_at_horizon": 1131.0,
+   "seed": 9104,
+   "runs": 2000,
+   "first_95_or_5_rule": {
+    "winning": {
+     "count": 370,
+     "rate": 0.185,
+     "wilson95": [
+      0.1686,
+      0.2026
+     ]
+    },
+    "losing": {
+     "count": 572,
+     "rate": 0.286,
+     "wilson95": [
+      0.2666,
+      0.3062
+     ]
+    },
+    "any_call": {
+     "count": 942,
+     "rate": 0.471,
+     "wilson95": [
+      0.4492,
+      0.4929
+     ]
+    },
+    "mean_look_of_winning_stop": 9.01
+   },
+   "any_look_over_95": {
+    "count": 378,
+    "rate": 0.189,
+    "wilson95": [
+     0.1724,
+     0.2067
+    ]
+   },
+   "final_read_only": {
+    "winning": {
+     "count": 67,
+     "rate": 0.0335,
+     "wilson95": [
+      0.0265,
+      0.0423
+     ]
+    },
+    "losing": {
+     "count": 109,
+     "rate": 0.0545,
+     "wilson95": [
+      0.0454,
+      0.0653
+     ]
+    },
+    "any_call": {
+     "count": 176,
+     "rate": 0.088,
+     "wilson95": [
+      0.0764,
+      0.1012
+     ]
+    }
+   },
+   "contract": {
+    "0.05": {
+     "win": {
+      "count": 34,
+      "rate": 0.017,
+      "wilson95": [
+       0.0122,
+       0.0237
+      ]
+     },
+     "loss": {
+      "count": 66,
+      "rate": 0.033,
+      "wilson95": [
+       0.026,
+       0.0418
+      ]
+     },
+     "any_call": {
+      "count": 100,
+      "rate": 0.05,
+      "wilson95": [
+       0.0413,
+       0.0604
+      ]
+     }
+    },
+    "0.1": {
+     "win": {
+      "count": 63,
+      "rate": 0.0315,
+      "wilson95": [
+       0.0247,
+       0.0401
+      ]
+     },
+     "loss": {
+      "count": 122,
+      "rate": 0.061,
+      "wilson95": [
+       0.0513,
+       0.0724
+      ]
+     },
+     "any_call": {
+      "count": 185,
+      "rate": 0.0925,
+      "wilson95": [
+       0.0806,
+       0.106
+      ]
+     }
+    }
+   },
+   "seconds": 125.2
+  },
+  {
+   "dataset": "hillstrom",
+   "arm": "Mens E-Mail",
+   "metric": "visit",
+   "users": 21307,
+   "conversions": 3894,
+   "rate": 0.182757,
+   "split": "complete randomisation into two equal halves, arrival order kept",
+   "looks": 30,
+   "horizon_smaller_arm": 10653,
+   "expected_conversions_per_arm_at_horizon": 1946.9,
+   "seed": 9105,
+   "runs": 2000,
+   "first_95_or_5_rule": {
+    "winning": {
+     "count": 403,
+     "rate": 0.2015,
+     "wilson95": [
+      0.1845,
+      0.2196
+     ]
+    },
+    "losing": {
+     "count": 550,
+     "rate": 0.275,
+     "wilson95": [
+      0.2559,
+      0.295
+     ]
+    },
+    "any_call": {
+     "count": 953,
+     "rate": 0.4765,
+     "wilson95": [
+      0.4547,
+      0.4984
+     ]
+    },
+    "mean_look_of_winning_stop": 8.97
+   },
+   "any_look_over_95": {
+    "count": 408,
+    "rate": 0.204,
+    "wilson95": [
+     0.1869,
+     0.2222
+    ]
+   },
+   "final_read_only": {
+    "winning": {
+     "count": 94,
+     "rate": 0.047,
+     "wilson95": [
+      0.0386,
+      0.0572
+     ]
+    },
+    "losing": {
+     "count": 91,
+     "rate": 0.0455,
+     "wilson95": [
+      0.0372,
+      0.0555
+     ]
+    },
+    "any_call": {
+     "count": 185,
+     "rate": 0.0925,
+     "wilson95": [
+      0.0806,
+      0.106
+     ]
+    }
+   },
+   "contract": {
+    "0.05": {
+     "win": {
+      "count": 39,
+      "rate": 0.0195,
+      "wilson95": [
+       0.0143,
+       0.0265
+      ]
+     },
+     "loss": {
+      "count": 61,
+      "rate": 0.0305,
+      "wilson95": [
+       0.0238,
+       0.039
+      ]
+     },
+     "any_call": {
+      "count": 100,
+      "rate": 0.05,
+      "wilson95": [
+       0.0413,
+       0.0604
+      ]
+     }
+    },
+    "0.1": {
+     "win": {
+      "count": 79,
+      "rate": 0.0395,
+      "wilson95": [
+       0.0318,
+       0.049
+      ]
+     },
+     "loss": {
+      "count": 115,
+      "rate": 0.0575,
+      "wilson95": [
+       0.0481,
+       0.0686
+      ]
+     },
+     "any_call": {
+      "count": 194,
+      "rate": 0.097,
+      "wilson95": [
+       0.0848,
+       0.1108
+      ]
+     }
+    }
+   },
+   "seconds": 94.3
+  },
+  {
+   "dataset": "hillstrom",
+   "arm": "No E-Mail",
+   "metric": "conversion",
+   "users": 21306,
+   "conversions": 122,
+   "rate": 0.005726,
+   "split": "complete randomisation into two equal halves, arrival order kept",
+   "looks": 30,
+   "horizon_smaller_arm": 10653,
+   "expected_conversions_per_arm_at_horizon": 61.0,
+   "seed": 9106,
+   "runs": 2000,
+   "first_95_or_5_rule": {
+    "winning": {
+     "count": 111,
+     "rate": 0.0555,
+     "wilson95": [
+      0.0463,
+      0.0664
+     ]
+    },
+    "losing": {
+     "count": 592,
+     "rate": 0.296,
+     "wilson95": [
+      0.2764,
+      0.3164
+     ]
+    },
+    "any_call": {
+     "count": 703,
+     "rate": 0.3515,
+     "wilson95": [
+      0.3309,
+      0.3727
+     ]
+    },
+    "mean_look_of_winning_stop": 18.4
+   },
+   "any_look_over_95": {
+    "count": 111,
+    "rate": 0.0555,
+    "wilson95": [
+     0.0463,
+     0.0664
+    ]
+   },
+   "final_read_only": {
+    "winning": {
+     "count": 54,
+     "rate": 0.027,
+     "wilson95": [
+      0.0208,
+      0.0351
+     ]
+    },
+    "losing": {
+     "count": 163,
+     "rate": 0.0815,
+     "wilson95": [
+      0.0703,
+      0.0943
+     ]
+    },
+    "any_call": {
+     "count": 217,
+     "rate": 0.1085,
+     "wilson95": [
+      0.0956,
+      0.1229
+     ]
+    }
+   },
+   "contract": {
+    "0.05": {
+     "win": {
+      "count": 5,
+      "rate": 0.0025,
+      "wilson95": [
+       0.0011,
+       0.0058
+      ]
+     },
+     "loss": {
+      "count": 119,
+      "rate": 0.0595,
+      "wilson95": [
+       0.05,
+       0.0707
+      ]
+     },
+     "any_call": {
+      "count": 124,
+      "rate": 0.062,
+      "wilson95": [
+       0.0522,
+       0.0734
+      ]
+     }
+    },
+    "0.1": {
+     "win": {
+      "count": 26,
+      "rate": 0.013,
+      "wilson95": [
+       0.0089,
+       0.019
+      ]
+     },
+     "loss": {
+      "count": 199,
+      "rate": 0.0995,
+      "wilson95": [
+       0.0871,
+       0.1134
+      ]
+     },
+     "any_call": {
+      "count": 225,
+      "rate": 0.1125,
+      "wilson95": [
+       0.0994,
+       0.1271
+      ]
+     }
+    }
+   },
+   "seconds": 561.3
+  }
+ ],
+ "seconds": 1207.7
+}
