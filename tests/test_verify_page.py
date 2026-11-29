@@ -30,8 +30,7 @@ from .conftest import sign_as, tap
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tests" / "js" / "verify_runner.cjs"
-# Passkey-signed bundles are checked by the Python verifier only (the browser verifier is Ed25519-only).
-BUNDLES = sorted(b for b in (ROOT / "data").glob("verify-*.json") if "webauthn:" not in b.read_text(encoding="utf-8"))
+BUNDLES = sorted((ROOT / "data").glob("verify-*.json"))  # passkey-signed ones included
 NODE = shutil.which("node")
 PHI = NormalDist().cdf
 
@@ -357,3 +356,151 @@ def test_service_serves_the_page_and_badges(world, keys, clock):
     assert client.get(f"/badge/{h}.svg").status_code == 404
     r = client.get(f"/badge/{h}.svg", params={"cap": svc.mint_read(capability.ALL)})
     assert r.status_code == 200 and "maya" in r.text and " win " in r.text and h[7:19] in r.text
+
+
+# ---- passkey (WebAuthn) signatures --------------------------------------------------------------------------
+
+
+def _pk_parts(sig: str) -> dict:
+    from ulysses import passkey
+
+    return {k: passkey.unb64u(v) for k, v in json.loads(passkey.unb64u(sig[len("webauthn:"):])).items()}
+
+
+def _pk_join(parts: dict) -> str:
+    from ulysses import passkey
+
+    return "webauthn:" + passkey.b64u(json.dumps({k: passkey.b64u(v) for k, v in parts.items()},
+                                                 separators=(",", ":")).encode())
+
+
+def _flip(b: bytes, i: int) -> bytes:
+    return b[:i] + bytes([b[i] ^ 0x01]) + b[i + 1:]
+
+
+def _client(parts: dict, **change) -> dict:
+    cd = json.loads(parts["clientDataJSON"])
+    cd.update(change)
+    return {**parts, "clientDataJSON": json.dumps(cd, separators=(",", ":")).encode()}
+
+
+def _passkey_tampers(sig: str) -> dict[str, str]:
+    """Edits of one passkey signature string, each of which must fail with the same line in both verifiers."""
+    from ulysses import passkey
+
+    p = _pk_parts(sig)
+    a, s = p["authenticatorData"], p["signature"]
+    cd = json.loads(p["clientDataJSON"])
+    origin = cd["origin"].encode()
+
+    def auth(x):
+        return _pk_join({**p, "authenticatorData": x})
+
+    return {
+        "signature byte flipped": _pk_join({**p, "signature": _flip(s, len(s) - 3)}),
+        "signature DER header flipped": _pk_join({**p, "signature": _flip(s, 0)}),
+        "signature truncated": _pk_join({**p, "signature": s[:-1]}),
+        "authenticatorData rp id hash flipped": auth(_flip(a, 0)),
+        "authenticatorData UV cleared": auth(a[:32] + bytes([a[32] & ~0x04]) + a[33:]),
+        "authenticatorData UP cleared": auth(a[:32] + bytes([a[32] & ~0x01]) + a[33:]),
+        "authenticatorData AT set": auth(a[:32] + bytes([a[32] | 0x40]) + a[33:]),
+        "authenticatorData counter flipped": auth(_flip(a, 36)),
+        "authenticatorData trailing byte": auth(a + b"\x00"),
+        "authenticatorData short": auth(a[:36]),
+        "authenticatorData extension junk": auth(a[:32] + bytes([a[32] | 0x80]) + a[33:] + b"\xff"),
+        "clientDataJSON origin": _pk_join(_client(p, origin="https://phish.example")),
+        "clientDataJSON origin byte flipped": _pk_join(
+            {**p, "clientDataJSON": p["clientDataJSON"].replace(origin, _flip(origin, len(origin) - 1))}),
+        "clientDataJSON challenge": _pk_join(
+            _client(p, challenge=passkey.b64u(_flip(passkey.unb64u(cd["challenge"]), 5)))),
+        "clientDataJSON challenge not base64url": _pk_join(_client(p, challenge="no+pad=")),
+        "clientDataJSON type create": _pk_join(_client(p, type="webauthn.create")),
+        "clientDataJSON cross origin": _pk_join(_client(p, crossOrigin=True)),
+        "clientDataJSON not JSON": _pk_join({**p, "clientDataJSON": b"{not json"}),
+        "clientDataJSON a list": _pk_join({**p, "clientDataJSON": b"[1]"}),
+        "body not JSON": "webauthn:" + passkey.b64u(b"nope"),
+        "body missing a field": "webauthn:" + passkey.b64u(json.dumps(
+            {"authenticatorData": passkey.b64u(a), "signature": passkey.b64u(s)}).encode()),
+        "body field not base64url": "webauthn:" + passkey.b64u(json.dumps(
+            {"authenticatorData": "a+b", "clientDataJSON": passkey.b64u(p["clientDataJSON"]),
+             "signature": passkey.b64u(s)}).encode()),
+        "not base64url": "webauthn:***",
+        "one char too many": sig + "A",
+        "an Ed25519 signature instead": "A" * 86 + "==",
+    }
+
+
+def test_passkey_tampers_fail_the_same_way_in_both_verifiers(tmp_path):
+    name = "verify-real-owner-cta.json"
+    b = json.loads((ROOT / "data" / name).read_text(encoding="utf-8"))
+    assert b["contracts"][0]["signatures"][0]["signature"].startswith("webauthn:")
+    jobs = []
+    for where in ("contract signature", "confirmation tap"):
+        sig = (b["contracts"][0]["signatures"][0]["signature"] if where == "contract signature"
+               else b["outcomes"][0]["confirm_signature"])
+        for k, bad in _passkey_tampers(sig).items():
+            x = copy.deepcopy(b)
+            if where == "contract signature":
+                x["contracts"][0]["signatures"][0]["signature"] = bad
+            else:
+                x["outcomes"][0]["confirm_signature"] = bad
+            for engine in ("webcrypto", "pure"):
+                jobs.append({"label": f"{where}: {k} {engine}", "text": json.dumps(x), "engine": engine,
+                             "expectHash": b["contracts"][0]["hash"]})
+    # The two assertions swapped: each is a valid assertion, over the other text.
+    x = copy.deepcopy(b)
+    s0, s1 = x["contracts"][0]["signatures"][0]["signature"], x["outcomes"][0]["confirm_signature"]
+    x["contracts"][0]["signatures"][0]["signature"], x["outcomes"][0]["confirm_signature"] = s1, s0
+    jobs += [{"label": f"swapped {e}", "text": json.dumps(x), "engine": e} for e in ("webcrypto", "pure")]
+    # The registry lists another key for the passkey's owner.
+    x = copy.deepcopy(b)
+    x["public_keys"]["maya"] = x["public_keys"]["sam"]
+    jobs.append({"label": "registry key edited", "text": json.dumps(x)})
+    results = _agree(jobs, tmp_path)
+    for j, r in zip(jobs, results):
+        assert r["code"] == 1, (j["label"], r["summary"])
+
+
+def _pk_service_bundle(alg, clock):
+    from ulysses.core import Settings, Ulysses
+    from ulysses.flagsmith.fake import FakeFlagsmith
+    from ulysses.signing import Keypair
+    from ulysses.store import Store
+
+    from .passkey_soft import SoftAuthenticator
+    from .test_passkey import ORIGIN, _run_to_win
+
+    keys = {"maya": SoftAuthenticator(ORIGIN, alg=alg), "sam": Keypair.generate()}
+    fs = FakeFlagsmith(clock=clock)
+    fs.add_experiment(1)
+    store = Store(":memory:")
+    svc = Ulysses(store, fs, Settings(public_url="http://test", refresh_wait_seconds=0, poll_seconds=0),
+                  clock=clock, sleep=lambda s: clock.advance(s))
+    svc.register_signer("maya", keys["maya"].key)
+    svc.register_signer("sam", keys["sam"].public)
+    h, p = _run_to_win(svc, fs, keys, clock)
+    svc.confirm(p["id"], "maya", keys["maya"].sign(svc.proposal_card(p["id"])["confirm_message"].encode()))
+    return h, keys, vf.export_bundle(store, "env-key", 1, flagsmith=vf.flagsmith_state(fs, "env-key", 1),
+                                     traffic={"kind": "fixture", "detail": "test double of Flagsmith"})
+
+
+@pytest.mark.parametrize("alg", [-7, -8, -257], ids=["ES256", "EdDSA", "RS256"])
+def test_passkey_service_bundles_agree_for_every_algorithm(alg, clock, tmp_path):
+    from ulysses import passkey
+
+    h, keys, b = _pk_service_bundle(alg, clock)
+    replay = copy.deepcopy(b)  # a valid assertion over the tap text whose counter does not rise
+    cd = json.loads(_pk_parts(replay["outcomes"][0]["confirm_signature"])["clientDataJSON"])
+    replay["outcomes"][0]["confirm_signature"] = keys["maya"].sign(
+        b"", challenge=passkey.unb64u(cd["challenge"]), counter=1)
+    flipped = copy.deepcopy(b)
+    flipped["outcomes"][0]["confirm_signature"] = _passkey_tampers(
+        flipped["outcomes"][0]["confirm_signature"])["signature byte flipped"]
+    jobs = []
+    for engine in ("webcrypto", "pure"):
+        jobs += [{"label": f"plain {engine}", "text": vf.dumps(b), "engine": engine, "expectHash": h},
+                 {"label": f"replayed counter {engine}", "text": vf.dumps(replay), "engine": engine,
+                  "expectHash": h},
+                 {"label": f"signature flipped {engine}", "text": vf.dumps(flipped), "engine": engine,
+                  "expectHash": h}]
+    assert [r["code"] for r in _agree(jobs, tmp_path)] == [0, 1, 1, 0, 1, 1]

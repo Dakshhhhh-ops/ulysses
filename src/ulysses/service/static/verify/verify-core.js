@@ -462,6 +462,7 @@
   const KEY_PREFIX = "ed25519:";
   class SignatureError extends Error {}
   function decodePublic(text) {
+    if (isPasskey(text)) return decodePasskey(text); // signing.decode_public: a passkey is validated in full
     if (typeof text !== "string" || !text.startsWith(KEY_PREFIX)) {
       throw new SignatureError(`public key must start with ${pyReprStr(KEY_PREFIX)}`);
     }
@@ -472,6 +473,7 @@
   }
   // signing.verify: throws SignatureError with the same messages.
   async function sigVerify(engine, publicKey, msg, signatureB64) {
+    if (isPasskey(publicKey)) { await verifyAssertion(engine, publicKey, msg, signatureB64); return; }
     const pub = decodePublic(publicKey);
     const sig = b64decode(signatureB64);
     if (sig === null) throw new SignatureError("signature is not valid base64");
@@ -494,6 +496,476 @@
       if (e instanceof SignatureError) return false;
       throw e;
     }
+  }
+
+  // ======================================================================== passkeys (WebAuthn), as passkey.py
+  // A webauthn: key is base64url canonical JSON {alg, cose, cred_id, origin, rp_id, v}; a webauthn: signature is
+  // base64url JSON {authenticatorData, clientDataJSON, signature}. The challenge is SHA-256 of the signed text.
+  // ES256 and RS256 go to WebCrypto with the "webcrypto" engine and to the code below with "pure"; EdDSA follows
+  // the Ed25519 engine.
+  const PK_PREFIX = "webauthn:";
+  const ALG_ES256 = -7, ALG_EDDSA = -8, ALG_RS256 = -257;
+  const FLAG_UP = 0x01, FLAG_UV = 0x04, FLAG_AT = 0x40, FLAG_ED = 0x80;
+  const B64U = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  function isPasskey(k) { return typeof k === "string" && k.startsWith(PK_PREFIX); }
+
+  function b64u(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+      const k = Math.min(3, bytes.length - i) + 1;
+      for (let j = 0; j < k; j++) out += B64U[(n >> (18 - 6 * j)) & 63];
+    }
+    return out;
+  }
+  // passkey.unb64u: unpadded base64url, same messages
+  function unb64u(text) {
+    if (typeof text !== "string") throw new SignatureError("expected a base64url string");
+    for (const ch of text) if (!B64U.includes(ch)) throw new SignatureError("not base64url (unpadded)");
+    if (text.length % 4 === 1) {
+      throw new SignatureError(`not base64url: Invalid base64-encoded string: number of data characters (${text.length}) cannot be 1 more than a multiple of 4`);
+    }
+    const out = [];
+    let acc = 0, nb = 0;
+    for (const ch of text) {
+      acc = ((acc << 6) | B64U.indexOf(ch)) & 0xffffff; nb += 6;
+      if (nb >= 8) { nb -= 8; out.push((acc >> nb) & 0xff); }
+    }
+    return new Uint8Array(out);
+  }
+  function bytesEq(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  function concatBytes(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a, 0); o.set(b, a.length); return o; }
+  function bytesToBigBE(b) { let r = 0n; for (const x of b) r = (r << 8n) | BigInt(x); return r; }
+  function big32(n) { const o = new Uint8Array(32); for (let i = 31; i >= 0; i--) { o[i] = Number(n & 0xffn); n >>= 8n; } return o; }
+  function decodeUtf8Strict(bytes) {
+    try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); } catch (e) { return null; }
+  }
+  // json.loads on bytes: any failure is "not JSON"; numbers keep their float markers.
+  function jsonOrNull(bytes) {
+    const text = decodeUtf8Strict(bytes);
+    if (text === null) return { ok: false };
+    try { return { ok: true, value: parseJSON(text) }; } catch (e) { return { ok: false }; }
+  }
+  const isDict = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  // json.dumps(s, ensure_ascii=True)
+  function pyJsonStr(s) { return JSON.stringify(s).replace(/[\u0080-￿]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")); }
+
+  // ---- a minimal CBOR reader (passkey.cbor_decode): definite lengths, ints, strings, arrays, maps, simple values
+  function cborDecode(data, pos, depth) {
+    if (depth > 16) throw new SignatureError("CBOR nested too deeply");
+    if (pos >= data.length) throw new SignatureError("CBOR ends early");
+    const ib = data[pos];
+    const major = ib >> 5, info = ib & 0x1f;
+    pos += 1;
+    let arg;
+    if (info < 24) arg = info;
+    else if (info >= 24 && info <= 27) {
+      const n = 1 << (info - 24);
+      if (pos + n > data.length) throw new SignatureError("CBOR ends early");
+      let a = 0n;
+      for (let i = 0; i < n; i++) a = (a << 8n) | BigInt(data[pos + i]);
+      pos += n;
+      arg = a <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(a) : a;
+    } else throw new SignatureError("indefinite-length or reserved CBOR item");
+    if (major === 0) return [arg, pos];
+    if (major === 1) return [typeof arg === "bigint" ? -1n - arg : -1 - arg, pos];
+    if (major === 2 || major === 3) {
+      if (typeof arg === "bigint" || pos + arg > data.length) throw new SignatureError("CBOR string runs past the end");
+      const raw = data.slice(pos, pos + arg);
+      pos += arg;
+      if (major === 2) return [{ bytes: raw }, pos];
+      const t = decodeUtf8Strict(raw);
+      if (t === null) throw new SignatureError("CBOR text is not UTF-8");
+      return [t, pos];
+    }
+    if (major === 4) {
+      const out = [];
+      for (let i = 0; i < arg; i++) { const [v, p] = cborDecode(data, pos, depth + 1); out.push(v); pos = p; }
+      return [out, pos];
+    }
+    if (major === 5) {
+      const m = new Map();
+      for (let i = 0; i < arg; i++) {
+        const [k, p] = cborDecode(data, pos, depth + 1);
+        if (Array.isArray(k) || k instanceof Map) throw new SignatureError("CBOR map key must be an integer or string");
+        const [v, p2] = cborDecode(data, p, depth + 1);
+        pos = p2;
+        const kk = cborKey(k);
+        if (m.has(kk)) throw new SignatureError("CBOR map repeats a key");
+        m.set(kk, v);
+      }
+      return [m, pos];
+    }
+    if (major === 7 && (info === 20 || info === 21 || info === 22)) return [{ 20: false, 21: true, 22: null }[info], pos];
+    throw new SignatureError(`unsupported CBOR item (major type ${major})`);
+  }
+  // Python dict keys: True == 1 and False == 0; bytes and str differ.
+  function cborKey(k) {
+    if (k === true) return "i:1";
+    if (k === false) return "i:0";
+    if (k === null) return "n:";
+    if (typeof k === "number" || typeof k === "bigint") return "i:" + String(k);
+    if (typeof k === "string") return "s:" + k;
+    return "b:" + hex(k.bytes);
+  }
+  function cborLoads(data) {
+    const [v, end] = cborDecode(data, 0, 0);
+    if (end !== data.length) throw new SignatureError("trailing bytes after CBOR item");
+    return v;
+  }
+  const cget = (m, k) => (m.has(cborKey(k)) ? m.get(cborKey(k)) : null);
+  const isBytes = (v) => !!(v && v.bytes instanceof Uint8Array);
+  const cborInt = (v) => (v === true ? 1 : v === false ? 0 : v);
+
+  // ---- P-256 ECDSA (FIPS 186-4), used by the "pure" engine and to validate COSE points
+  const P256 = {
+    p: 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn,
+    a: 0xffffffff00000001000000000000000000000000fffffffffffffffffffffffcn,
+    b: 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn,
+    n: 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n,
+    gx: 0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n,
+    gy: 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n,
+  };
+  const bmod = (x, m) => { const r = x % m; return r < 0n ? r + m : r; };
+  function binv(x, m) {
+    let a = bmod(x, m), b = m, u = 1n, v = 0n;
+    while (a !== 0n) { const q = b / a; [a, b] = [b - q * a, a]; [u, v] = [v - q * u, u]; }
+    return bmod(v, m);
+  }
+  function onP256(x, y) {
+    const { p, a, b } = P256;
+    return x < p && y < p && bmod(y * y - (x * x * x + a * x + b), p) === 0n;
+  }
+  function jdouble(P) {
+    const { p } = P256;
+    const [X, Y, Z] = P;
+    if (Y === 0n || Z === 0n) return [0n, 1n, 0n];
+    const YY = bmod(Y * Y, p), S = bmod(4n * X * YY, p), ZZ = bmod(Z * Z, p);
+    const M = bmod(3n * (X - ZZ) * (X + ZZ), p);
+    const X3 = bmod(M * M - 2n * S, p);
+    return [X3, bmod(M * (S - X3) - 8n * YY * YY, p), bmod(2n * Y * Z, p)];
+  }
+  function jadd(P, Q) {
+    const { p } = P256;
+    if (P[2] === 0n) return Q;
+    if (Q[2] === 0n) return P;
+    const Z1Z1 = bmod(P[2] * P[2], p), Z2Z2 = bmod(Q[2] * Q[2], p);
+    const U1 = bmod(P[0] * Z2Z2, p), U2 = bmod(Q[0] * Z1Z1, p);
+    const S1 = bmod(P[1] * Q[2] * Z2Z2, p), S2 = bmod(Q[1] * P[2] * Z1Z1, p);
+    if (U1 === U2) return S1 === S2 ? jdouble(P) : [0n, 1n, 0n];
+    const H = bmod(U2 - U1, p), R = bmod(S2 - S1, p), HH = bmod(H * H, p), HHH = bmod(H * HH, p), V = bmod(U1 * HH, p);
+    const X3 = bmod(R * R - HHH - 2n * V, p);
+    return [X3, bmod(R * (V - X3) - S1 * HHH, p), bmod(P[2] * Q[2] * H, p)];
+  }
+  function jmul(P, k) {
+    let R = [0n, 1n, 0n];
+    for (let i = BigInt(k.toString(2).length) - 1n; i >= 0n; i--) {
+      R = jdouble(R);
+      if ((k >> i) & 1n) R = jadd(R, P);
+    }
+    return R;
+  }
+  function p256VerifyPure(x, y, digest, r, s) {
+    const { n, p, gx, gy } = P256;
+    if (r < 1n || r >= n || s < 1n || s >= n) return false;
+    const e = bytesToBigBE(digest), w = binv(s, n);
+    const X = jadd(jmul([gx, gy, 1n], bmod(e * w, n)), jmul([x, y, 1n], bmod(r * w, n)));
+    if (X[2] === 0n) return false;
+    const zi = binv(X[2], p);
+    return bmod(bmod(X[0] * zi * zi, p), n) === r;
+  }
+  // A strict DER ECDSA-Sig-Value (OpenSSL re-encodes and compares), as [r, s]; null when it is not one.
+  function derToRS(sig) {
+    let i = 0;
+    const len = () => {
+      if (i >= sig.length) return -1;
+      const b = sig[i++];
+      if (b < 0x80) return b;
+      if (b !== 0x81 || i >= sig.length) return -1;
+      const l = sig[i++];
+      return l < 0x80 ? -1 : l;
+    };
+    const int = () => {
+      if (i >= sig.length || sig[i++] !== 0x02) return null;
+      const l = len();
+      if (l <= 0 || i + l > sig.length) return null;
+      const v = sig.slice(i, i + l);
+      i += l;
+      if (v[0] & 0x80) return null;
+      if (l > 1 && v[0] === 0 && !(v[1] & 0x80)) return null;
+      return bytesToBigBE(v);
+    };
+    if (sig[i++] !== 0x30) return null;
+    const total = len();
+    if (total < 0 || i + total !== sig.length) return null;
+    const r = int();
+    if (r === null) return null;
+    const s = int();
+    if (s === null || i !== sig.length) return null;
+    return [r, s];
+  }
+
+  // ---- RSASSA-PKCS1-v1_5 with SHA-256 (RFC 8017), used by the "pure" engine
+  const SHA256_DIGESTINFO = hexToBytes("3031300d060960864801650304020105000420");
+  function rsaVerifyPure(nb, eb, data, sig) {
+    const n = bytesToBigBE(nb), e = bytesToBigBE(eb);
+    const k = Math.ceil(n.toString(2).length / 8);
+    if (sig.length !== k) return false;
+    const s = bytesToBigBE(sig);
+    if (s >= n) return false;
+    let m = 1n, b = s, x = e;
+    while (x > 0n) { if (x & 1n) m = (m * b) % n; b = (b * b) % n; x >>= 1n; }
+    const em = new Uint8Array(k);
+    for (let i = k - 1; i >= 0; i--) { em[i] = Number(m & 0xffn); m >>= 8n; }
+    const t = concatBytes(SHA256_DIGESTINFO, sha256(data));
+    if (k < t.length + 11) return false;
+    const want = new Uint8Array(k);
+    want[1] = 1;
+    want.fill(0xff, 2, k - t.length - 1);
+    want.set(t, k - t.length);
+    return bytesEq(em, want);
+  }
+
+  // ---- COSE keys (passkey.cose_public_key)
+  function cosePublicKey(cose) {
+    const k = cborLoads(cose);
+    if (!(k instanceof Map)) throw new SignatureError("COSE key is not a map");
+    const kty = cborInt(cget(k, 1)), alg = cborInt(cget(k, 3));
+    if (alg === ALG_ES256) {
+      const x = cget(k, -2), y = cget(k, -3);
+      if (kty !== 2 || cborInt(cget(k, -1)) !== 1 || !isBytes(x) || !isBytes(y) || x.bytes.length !== 32 || y.bytes.length !== 32) {
+        throw new SignatureError("ES256 COSE key must be EC2 on P-256 with 32-byte x and y");
+      }
+      const X = bytesToBigBE(x.bytes), Y = bytesToBigBE(y.bytes);
+      if (!onP256(X, Y)) throw new SignatureError("ES256 COSE key is not a point on P-256: Invalid EC key.");
+      return { alg, x: x.bytes, y: y.bytes, X, Y };
+    }
+    if (alg === ALG_EDDSA) {
+      const x = cget(k, -2);
+      if (kty !== 1 || cborInt(cget(k, -1)) !== 6 || !isBytes(x) || x.bytes.length !== 32) {
+        throw new SignatureError("EdDSA COSE key must be OKP on Ed25519 with a 32-byte x");
+      }
+      return { alg, x: x.bytes };
+    }
+    if (alg === ALG_RS256) {
+      const n = cget(k, -1), e = cget(k, -2);
+      if (kty !== 3 || !isBytes(n) || !isBytes(e) || n.bytes.length < 256) {
+        throw new SignatureError("RS256 COSE key must be RSA with a modulus of at least 2048 bits");
+      }
+      const N = bytesToBigBE(n.bytes), E = bytesToBigBE(e.bytes);
+      if (N < 3n || E < 3n || E >= N || (E & 1n) === 0n || (N & 1n) === 0n) {
+        throw new SignatureError("RS256 COSE key is not a valid RSA key: invalid public numbers");
+      }
+      return { alg, n: n.bytes, e: e.bytes };
+    }
+    const shown = typeof alg === "bigint" ? alg.toString() : isBytes(alg) ? `b'${hex(alg.bytes)}'` : pyRepr(alg);
+    throw new SignatureError(`unsupported COSE algorithm ${shown} (accepted: ES256, EdDSA, RS256)`);
+  }
+
+  // ---- urllib.parse.urlsplit, as much of it as passkey._check_origin reads
+  function urlsplit(url) {
+    let scheme = "", rest = url;
+    const m = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(url);
+    if (m) { scheme = m[1].toLowerCase(); rest = url.slice(m[0].length); }
+    let netloc = "";
+    if (rest.startsWith("//")) {
+      const end = rest.slice(2).search(/[/?#]/);
+      netloc = end < 0 ? rest.slice(2) : rest.slice(2, 2 + end);
+      rest = end < 0 ? "" : rest.slice(2 + end);
+    }
+    let fragment = "", query = "";
+    const h = rest.indexOf("#");
+    if (h >= 0) { fragment = rest.slice(h + 1); rest = rest.slice(0, h); }
+    const q = rest.indexOf("?");
+    if (q >= 0) { query = rest.slice(q + 1); rest = rest.slice(0, q); }
+    const at = netloc.lastIndexOf("@");
+    const userinfo = at >= 0 ? netloc.slice(0, at) : null;
+    const hostport = at >= 0 ? netloc.slice(at + 1) : netloc;
+    let hostname;
+    if (hostport.startsWith("[")) { const e = hostport.indexOf("]"); hostname = e >= 0 ? hostport.slice(1, e) : hostport.slice(1); }
+    else { const c = hostport.indexOf(":"); hostname = c >= 0 ? hostport.slice(0, c) : hostport; }
+    hostname = hostname ? hostname.toLowerCase() : null;
+    const username = userinfo === null ? null : userinfo.split(":")[0];
+    return { scheme, path: rest, query, fragment, hostname, username };
+  }
+  function checkOrigin(origin, rpId) {
+    const parts = urlsplit(origin);
+    if (!["https", "http"].includes(parts.scheme) || !parts.hostname || parts.path || parts.query || parts.fragment || parts.username) {
+      throw new SignatureError(`origin ${pyReprStr(origin)} must be scheme://host[:port]`);
+    }
+    if (parts.scheme === "http" && !["localhost", "127.0.0.1"].includes(parts.hostname)) {
+      throw new SignatureError("a passkey origin must be https (http only for localhost)");
+    }
+    const host = parts.hostname;
+    if (!(host === rpId || host.endsWith("." + rpId))) {
+      throw new SignatureError(`origin ${pyReprStr(origin)} is not within the relying party id ${pyReprStr(rpId)}`);
+    }
+  }
+
+  // ---- the key string (passkey.decode_key): only its one canonical spelling is accepted
+  function decodePasskey(text) {
+    if (!isPasskey(text)) throw new SignatureError(`passkey must start with ${pyReprStr(PK_PREFIX)}`);
+    const body = jsonOrNull(unb64u(text.slice(PK_PREFIX.length)));
+    if (!body.ok) throw new SignatureError("passkey body is not JSON");
+    const obj = body.value;
+    if (!isDict(obj) || Object.keys(obj).sort().join(",") !== "alg,cose,cred_id,origin,rp_id,v" || !pyEq(obj.v, 1)) {
+      throw new SignatureError("passkey must hold exactly v=1, alg, cose, cred_id, rp_id and origin");
+    }
+    if (!["cose", "cred_id", "rp_id", "origin"].every((f) => typeof obj[f] === "string") || !isPyInt(obj, "alg")) {
+      throw new SignatureError("passkey fields have the wrong types");
+    }
+    const key = { alg: obj.alg, cose: unb64u(obj.cose), credId: unb64u(obj.cred_id), rpId: obj.rp_id, origin: obj.origin };
+    if (!key.credId.length || key.credId.length > 1023) throw new SignatureError("credential id must be 1 to 1023 bytes");
+    if (!key.rpId || key.rpId !== key.rpId.toLowerCase() || [..."/:@ "].some((c) => key.rpId.includes(c))) {
+      throw new SignatureError(`relying party id ${pyReprStr(key.rpId)} must be a lowercase host name`);
+    }
+    checkOrigin(key.origin, key.rpId);
+    const pub = cosePublicKey(key.cose);
+    if (pub.alg !== key.alg) throw new SignatureError("passkey alg does not match its COSE key");
+    const canon = `{"alg":${key.alg},"cose":${pyJsonStr(b64u(key.cose))},"cred_id":${pyJsonStr(b64u(key.credId))},`
+      + `"origin":${pyJsonStr(key.origin)},"rp_id":${pyJsonStr(key.rpId)},"v":1}`;
+    if (PK_PREFIX + b64u(utf8(canon)) !== text) throw new SignatureError("passkey string is not in its canonical form");
+    key.pub = pub;
+    return key;
+  }
+
+  // ---- assertions (passkey.decode_signature and verify_assertion)
+  function decodeAssertion(text) {
+    if (!isPasskey(text)) throw new SignatureError(`a passkey signature must start with ${pyReprStr(PK_PREFIX)}`);
+    const body = jsonOrNull(unb64u(text.slice(PK_PREFIX.length)));
+    if (!body.ok) throw new SignatureError("passkey signature body is not JSON");
+    const obj = body.value;
+    if (!isDict(obj) || Object.keys(obj).sort().join(",") !== "authenticatorData,clientDataJSON,signature") {
+      throw new SignatureError("a passkey signature holds exactly authenticatorData, clientDataJSON and signature");
+    }
+    const a = { authData: unb64u(obj.authenticatorData), cdj: unb64u(obj.clientDataJSON), sig: unb64u(obj.signature) };
+    if (a.authData.length < 37) throw new SignatureError("authenticatorData is shorter than 37 bytes");
+    if (a.cdj.length > 4096 || a.sig.length > 1024) throw new SignatureError("passkey signature fields are too long");
+    const d = a.authData;
+    a.counter = d[33] * 0x1000000 + (d[34] << 16) + (d[35] << 8) + d[36];
+    return a;
+  }
+  function checkClientData(cdj, kind, challenge, origin) {
+    const parsed = jsonOrNull(cdj);
+    if (!parsed.ok) throw new SignatureError("clientDataJSON is not JSON");
+    const cd = parsed.value;
+    if (!isDict(cd)) throw new SignatureError("clientDataJSON is not a JSON object");
+    const type = get(cd, "type");
+    if (type !== kind) throw new SignatureError(`clientDataJSON type is ${pyRepr(type, isFloatAt(cd, "type"))}, expected ${pyReprStr(kind)}`);
+    let got;
+    try { got = unb64u(get(cd, "challenge")); } catch (e) { throw new SignatureError("clientDataJSON challenge is not base64url"); }
+    if (!bytesEq(got, challenge)) throw new SignatureError("the passkey signed a different challenge: not SHA-256 of this exact text");
+    const o = get(cd, "origin");
+    if (o !== origin) throw new SignatureError(`the passkey signed on origin ${pyRepr(o, isFloatAt(cd, "origin"))}, the key was enrolled on ${pyReprStr(origin)}`);
+    if (get(cd, "crossOrigin") === true) throw new SignatureError("the passkey signed inside a cross-origin frame");
+  }
+  async function passkeySignedOk(engine, pub, sig, data) {
+    const subtle = root.crypto && root.crypto.subtle;
+    const web = engine === "webcrypto" && !!subtle;
+    if (pub.alg === ALG_EDDSA) {
+      if (sig.length !== 64) return false;
+      if (engine === "webcrypto") {
+        try {
+          const key = await subtle.importKey("raw", pub.x, { name: "Ed25519" }, false, ["verify"]);
+          return (await subtle.verify({ name: "Ed25519" }, key, sig, data)) === true;
+        } catch (e) { return false; }
+      }
+      return ed25519VerifyPure(pub.x, data, sig);
+    }
+    if (pub.alg === ALG_ES256) {
+      const rs = derToRS(sig); // WebAuthn signs ES256 in DER; WebCrypto wants r || s, 32 bytes each
+      if (rs === null) return false;
+      const [r, s] = rs;
+      if (r < 1n || r >= P256.n || s < 1n || s >= P256.n) return false;
+      if (web) {
+        try {
+          const raw = new Uint8Array(65); raw[0] = 4; raw.set(pub.x, 1); raw.set(pub.y, 33);
+          const key = await subtle.importKey("raw", raw, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+          return (await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, concatBytes(big32(r), big32(s)), data)) === true;
+        } catch (e) { return false; }
+      }
+      return p256VerifyPure(pub.X, pub.Y, sha256(data), r, s);
+    }
+    if (web) {
+      try {
+        const strip = (b) => { let i = 0; while (i < b.length - 1 && b[i] === 0) i++; return b.slice(i); };
+        const jwk = { kty: "RSA", n: b64u(strip(pub.n)), e: b64u(strip(pub.e)), ext: true };
+        const key = await subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+        return (await subtle.verify({ name: "RSASSA-PKCS1-v1_5" }, key, sig, data)) === true;
+      } catch (e) { return false; }
+    }
+    return rsaVerifyPure(pub.n, pub.e, data, sig);
+  }
+  async function verifyAssertion(engine, publicKey, msg, signature) {
+    const key = decodePasskey(publicKey);
+    const a = decodeAssertion(signature);
+    checkClientData(a.cdj, "webauthn.get", sha256(msg), key.origin);
+    const auth = a.authData;
+    if (!bytesEq(auth.slice(0, 32), sha256(utf8(key.rpId)))) {
+      throw new SignatureError(`authenticatorData is for a different relying party than ${pyReprStr(key.rpId)}`);
+    }
+    const flags = auth[32];
+    if (!(flags & FLAG_UP)) throw new SignatureError("the authenticator did not report the user present (UP flag clear)");
+    if (!(flags & FLAG_UV)) throw new SignatureError("the authenticator did not verify the user (UV flag clear: no biometric or PIN)");
+    if (flags & FLAG_AT) throw new SignatureError("an assertion carries no attested credential data (AT flag set)");
+    if (!(flags & FLAG_ED) && auth.length !== 37) throw new SignatureError("authenticatorData has trailing bytes without the extension flag");
+    if (flags & FLAG_ED) cborLoads(auth.slice(37));
+    if (!(await passkeySignedOk(engine, key.pub, a.sig, concatBytes(auth, sha256(a.cdj))))) {
+      throw new SignatureError("passkey signature does not match");
+    }
+    return a;
+  }
+
+  // passkey.bundle_counter_checks: one "passkey counter <signer>" line per passkey in the bundle.
+  function bundleCounterChecks(bundle) {
+    const seqs = new Map();
+    const push = (pk, name, label, n) => {
+      if (!seqs.has(pk)) seqs.set(pk, [name, []]);
+      seqs.get(pk)[1].push([label, n]);
+    };
+    const own = (o, k) => isDict(o) && Object.prototype.hasOwnProperty.call(o, k);
+    const outcomes = get(bundle, "outcomes") || [];
+    for (const entry of get(bundle, "contracts") || []) {
+      let c;
+      try { c = contractFromTOML(get(entry, "toml") || ""); } catch (e) { continue; }
+      const keys = { owner: c.owner, second_signer: c.second_signer };
+      const hash = own(entry, "hash") ? entry.hash : "";
+      for (const s of get(entry, "signatures") || []) {
+        const role = get(s, "role");
+        const named = typeof role === "string" && own(keys, role) ? keys[role] : null;
+        const sig = get(s, "signature") || "";
+        if (named && isPasskey(named.public_key) && isPasskey(sig)) {
+          let n;
+          try { n = decodeAssertion(sig).counter; } catch (e) { if (e instanceof SignatureError) continue; throw e; }
+          push(named.public_key, named.name, `contract ${String(hash).slice(7, 19)} ${pyStr(role)}`, n);
+        }
+      }
+      for (const p of outcomes) {
+        const sig = get(p, "confirm_signature") || "";
+        if (get(p, "contract_hash") === get(entry, "hash") && isPasskey(c.owner.public_key) && isPasskey(sig)) {
+          let n;
+          try { n = decodeAssertion(sig).counter; } catch (e) { if (e instanceof SignatureError) continue; throw e; }
+          push(c.owner.public_key, c.owner.name, `tap ${pyStr(get(p, "id"), isFloatAt(p, "id"))}`, n);
+        }
+      }
+    }
+    const out = [];
+    for (const [name, seq] of seqs.values()) {
+      const counters = seq.map((x) => x[1]);
+      const label = seq.map(([w, n]) => `${w} ${n}`).join(", ");
+      if (counters.every((n) => n === 0)) {
+        out.push(["PASS", `passkey counter ${name}`, `the authenticator keeps no signature counter (0 in all ${seq.length} assertion(s)); a cloned passkey would not show here`]);
+      } else if (counters.slice(1).every((b, i) => b > counters[i]) && !counters.includes(0)) {
+        out.push(["PASS", `passkey counter ${name}`, `rises in the order the bundle implies: ${label}`]);
+      } else {
+        out.push(["FAIL", `passkey counter ${name}`, `does not rise strictly in the order the bundle implies (${label}): a replayed assertion or a cloned authenticator`]);
+      }
+    }
+    return out;
   }
 
   // ======================================================================== signed messages (signing.py)
@@ -1769,6 +2241,7 @@
     if (problem) { add("FAIL", "bundle format", problem); return checks; }
     try {
       await runChecks(bundle, add, opts.trustedKeys || {}, opts.expectHash || null, engine);
+      for (const [status, name, reason] of bundleCounterChecks(bundle)) add(status, name, reason);
     } catch (exc) {
       add("FAIL", "bundle format", `the verifier could not read this bundle: ${exc.kind || exc.name || "Error"}: ${exc.message}`);
     }

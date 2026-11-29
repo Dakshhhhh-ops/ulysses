@@ -73,7 +73,7 @@
     $("verdict-plain").textContent = plain;
     $("status").textContent = info
       ? `Checked ${current.name} in ${info.ms} ms, in this browser. Signatures: ${info.engine === "webcrypto"
-        ? "the browser's own Ed25519 (WebCrypto)" : "this page's built-in Ed25519 code (this browser has no WebCrypto Ed25519)"}.`
+        ? "the browser's own WebCrypto (Ed25519, and ECDSA or RSA for passkeys)" : "this page's built-in Ed25519, P-256 and RSA code (this browser has no WebCrypto Ed25519)"}.`
       : "";
 
     // the story, from the bundle as recorded (each part is re-checked in the list below)

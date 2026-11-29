@@ -139,7 +139,7 @@ footer { margin: 48px 0 32px; }
     <li>Anything read from Flagsmith now. A browser cannot read the experiment with an admin key, so every line about Flagsmith checks the exporter's copy in the file. <span class="mono">ulysses verify --bundle FILE --check-flagsmith</span> reads Flagsmith itself.</li>
     <li>That a public key belongs to the person named. Paste a key you got from them to bind it.</li>
   </ul>
-  <footer class="small">Ulysses verifier, browser edition. SHA-256, SHA-512, Ed25519 (used when the browser has no WebCrypto Ed25519), the TOML reader and the boundary integration are written from their published specifications and ship under this project's licence. More: docs/VERIFY.md.</footer>
+  <footer class="small">Ulysses verifier, browser edition. SHA-256, SHA-512, Ed25519, P-256 ECDSA and RSA (used when the browser has no WebCrypto Ed25519), the CBOR reader for passkey keys, the TOML reader and the boundary integration are written from their published specifications and ship under this project's licence. More: docs/VERIFY.md.</footer>
 </main>
 <script type="application/json" id="examples">__EXAMPLES__</script>
 <script>__CORE__</script>

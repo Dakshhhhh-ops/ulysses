@@ -37,9 +37,7 @@ def committed_bundles(directory: Path | None = None) -> list[Path]:
     d = directory or data_dir()
     if not d.is_dir():
         return []
-    # The browser verifier checks Ed25519 signatures only; bundles signed with a passkey (webauthn:)
-    # are checked by `ulysses verify`, so the page does not offer them as examples.
-    return sorted(b for b in d.glob(BUNDLE_GLOB) if "webauthn:" not in b.read_text(encoding="utf-8"))
+    return sorted(d.glob(BUNDLE_GLOB))
 
 
 def _script(text: str) -> str:
