@@ -124,7 +124,8 @@ def test_cleared_when_the_experiment_is_gone():
 
 
 def test_no_planned_size_means_no_verdict_and_no_mark():
-    fs = _fake()
+    # above the 97.5% floor: with no plan there is no verdict (below it, check says too early under any plan)
+    fs = _fake(chance=0.985)
     res = _patrol(fs, plans=pt.PlanBook()).run()
     (row,) = res.rows
     assert (row.verdict, row.action) == ("no_verdict", "none")
@@ -134,6 +135,7 @@ def test_no_planned_size_means_no_verdict_and_no_mark():
 def test_no_verdict_leaves_a_standing_patrol_alert_alone():
     fs = _fake()
     _patrol(fs).run()
+    fs.set_results(1, 677, 681, 0.985)  # above the floor, so no plan means no verdict
     (row,) = _patrol(fs, plans=pt.PlanBook()).run().rows
     assert row.verdict == "no_verdict" and row.action == "none"
     assert len(_standing(fs)) == 1 and len(fs.webhook_posts) == 1
