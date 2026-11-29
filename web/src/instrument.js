@@ -260,6 +260,15 @@ function boot() {
     if (main?.tour && autoTour) main.tour.play();
     return;
   }
+  const mastFig = document.querySelector("figure[data-mast]");
+  if (mastFig && main && main.scene.kind === "card") {
+    idle(async () => {
+      try {
+        const { mountMast } = await import("./mast.js");
+        mountMast(mastFig, main.scene, { reduced: reduced() });
+      } catch (err) { console.warn("mast: header scene unavailable", err); mastFig.hidden = true; }
+    });
+  }
   idle(async () => {
     const { mountInstrument } = await import("./bell.js");
     for (const p of plates) {

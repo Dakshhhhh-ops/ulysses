@@ -28,6 +28,15 @@ function readTokens() {
   return t;
 }
 
+// speed check: frames sampled while something animates; the first WARMUP are dropped (shader compiles)
+const SPEED_FRAMES = 36, WARMUP = 6, SLOW_MS = 24;
+export function frameMedian(times) {
+  const t = times.slice(WARMUP).sort((a, b) => a - b);
+  if (!t.length) return 0;
+  const m = t.length >> 1;
+  return t.length % 2 ? t[m] : (t[m - 1] + t[m]) / 2;
+}
+
 const easeSnap = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2); // ~cubic-bezier(.65,0,.35,1)
 const easeOut = (x) => 1 - Math.pow(1 - x, 3);
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -594,6 +603,7 @@ class Instrument {
     const w = Math.max(1, this.stage.clientWidth), h = Math.max(1, this.stage.clientHeight);
     let dpr = Math.min(devicePixelRatio || 1, 1.75);
     if (w * h * dpr * dpr > 1.2e6 || innerWidth < 640) dpr = Math.min(dpr, 1.25);
+    if (this.dprCapped) dpr = 1;   // set by checkSpeed when the first speed check was slow
     // Resizing a WebGL canvas wipes its pixels: skip it when nothing changed, and redraw at once when it did,
     // so the plate is never left blank behind its labels.
     if (w === this.w && h === this.h && dpr === this.dpr) return;
@@ -1077,9 +1087,9 @@ class Instrument {
       this.plate.chips.place((p) => this.project(p), this.w, this.h);
       this.dirty = false;
       this.frames++;
-      if (active && this.frameTimes.length < 30) {
+      if (active && this.frameTimes.length < SPEED_FRAMES) {
         this.frameTimes.push(now - (this.prevFrame || now));
-        if (this.frameTimes.length === 30) this.checkSpeed();
+        if (this.frameTimes.length === SPEED_FRAMES) this.checkSpeed();
         if (this.slow) { this.running = false; return; }
       }
       this.prevFrame = now;
@@ -1089,29 +1099,40 @@ class Instrument {
     else { this.running = false; this.prevFrame = 0; }
   }
 
+  // The first frames include shader compilation (a software renderer such as SwiftShader can spend
+  // 300-400 ms on one of them), so they are left out, and the median is used: one stall must not send
+  // a renderer that holds 60 fps to the flat drawing. A slow median at a high pixel ratio first retries
+  // at pixel ratio 1; only a renderer still slow there gets the flat drawing.
   checkSpeed() {
-    const avg = this.frameTimes.slice(1).reduce((a, b) => a + b, 0) / (this.frameTimes.length - 1);
-    if (avg > 24 && !this.opts.debug && !this.opts.forceGL) {
-      // Stop drawing for good: the next frame() would otherwise set data-ready back to "gl" and hide the SVG.
-      this.slow = true;
-      for (const tw of this.tweens) tw.resolve();
-      this.tweens = [];
-      this.springing = false;
-      this.inertia = false;
-      this.orbitVel = { az: 0, el: 0 };
-      this.dirty = false;
-      this.running = false;
-      rememberLowPower();
-      this.plate.fig.dataset.flat = "true";
-      this.canvas.style.display = "none";
-      this.stage.dataset.ready = "svg";
-      note(this.plate, "Showing the flat drawing: this device was drawing slowly.");
-      this.plate.placeFlat?.();
-      const tour = this.plate.tour;
-      if (tour && this.plate.svgDriver) {
-        tour.setDriver(this.plate.svgDriver);
-        if (tour.playing) tour.play();
-      }
+    const med = frameMedian(this.frameTimes);
+    this.lastMedian = med;
+    if (med <= SLOW_MS || this.opts.debug || this.opts.forceGL) return;
+    if (this.dpr > 1 && !this.dprCapped) {
+      this.dprCapped = true;
+      this.frameTimes = [];
+      this.prevFrame = 0;
+      this.resize(true);
+      return;
+    }
+    // Stop drawing for good: the next frame() would otherwise set data-ready back to "gl" and hide the SVG.
+    this.slow = true;
+    for (const tw of this.tweens) tw.resolve();
+    this.tweens = [];
+    this.springing = false;
+    this.inertia = false;
+    this.orbitVel = { az: 0, el: 0 };
+    this.dirty = false;
+    this.running = false;
+    rememberLowPower();
+    this.plate.fig.dataset.flat = "true";
+    this.canvas.style.display = "none";
+    this.stage.dataset.ready = "svg";
+    note(this.plate, "Showing the flat drawing: this device was drawing slowly.");
+    this.plate.placeFlat?.();
+    const tour = this.plate.tour;
+    if (tour && this.plate.svgDriver) {
+      tour.setDriver(this.plate.svgDriver);
+      if (tour.playing) tour.play();
     }
   }
 
@@ -1127,7 +1148,7 @@ class Instrument {
 
   debug(ms) {
     const i = this.renderer.info.render;
-    this.debugEl.textContent = `calls ${i.calls}  tris ${i.triangles}  frame ${ms.toFixed(1)}ms  frames ${this.frames}  dpr ${this.dpr}`;
+    this.debugEl.textContent = `calls ${i.calls}  tris ${i.triangles}  frame ${ms.toFixed(1)}ms  frames ${this.frames}  dpr ${this.dpr}${this.lastMedian ? `  median ${this.lastMedian.toFixed(1)}ms` : ""}`;
   }
 }
 

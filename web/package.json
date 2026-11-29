@@ -5,7 +5,7 @@
   "description": "Front-end source for the Ulysses contract service: the boundary-bell instrument (three.js), bundled into src/ulysses/service/static/dist.",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test src/parity.test.js"
+    "test": "node --test src/parity.test.js src/mast.test.js"
   },
   "devDependencies": {
     "three": "0.180.0",
