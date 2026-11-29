@@ -111,6 +111,30 @@ The command exits 2. Three looks held although Flagsmith's chance to win was ove
 
 Try a tampered copy: in look `L0005-03c7ac3c`, change both copies of `"chance_to_win": 0.9964997314012384` (Flagsmith's number and the recorded decision) to `0.98`, and run the verifier again. That look now fails ("outcome recorded 'win', the signed rule gives 'hold'"), so does the outcome line ("under the signed rule look L0005-03c7ac3c gives 'hold'"), and the command exits 1 with `FAILED: 2 of 19 checks failed`. Changing only one of the two copies fails that look on the mismatch instead. `tests/test_verify.py` covers each kind of tampering: an edited contract, a contract edited with its hash rewritten, a swapped owner or confirmation signature, an edited look number, a consistent rewrite of a held look and a dropped look (both caught by the owner's tap), an outcome pointing at a look that held, a fired look whose outcome was dropped, a counted look after the fire, a shipped variation the rule did not fire (in the outcome and in Flagsmith's final state), an action the contract does not assign, a hypothesis hash that matches no contract, a missing second signature on an amendment, a mismatched trusted key, a self-consistent forgery with fresh keys, a deviation, malformed bundles, and timestamps in several forms.
 
+## In a browser, with no install
+
+The same checks run in a web page, so someone who will never open a terminal can check a decision too. Load a bundle (drop the file, or open one of the recorded runs embedded in the page), and the page re-derives everything in the browser tab. It parses the contract TOML, puts it in canonical form and hashes it with SHA-256. It checks the Ed25519 signatures on the contract and on the owner's tap: WebCrypto Ed25519 where the browser has it, and the page's own Ed25519 code otherwise. It re-evaluates every look from Flagsmith's recorded numbers with the signed boundary, using the same numerical integration as `boundary.py`, and matches the hash in Flagsmith's hypothesis against the contract text. It prints the same lines and the same verdict as `ulysses verify --bundle`. You can paste the hash you read on the experiment in Flagsmith, or signers' keys, to pin it. "Try a tampered copy" rewrites the fired look's chance to win and checks again.
+
+```sh
+uv run ulysses verify-page --out verify.html                  # one standalone file, every data/verify-*.json embedded
+uv run ulysses verify-page --out verify.html --bundle b.json  # embed only these bundles (--no-examples: none)
+uv run ulysses serve                                          # the same page at /verify
+```
+
+![The verifier in a browser on the tempted-agent run](screenshots/verify-in-browser.png)
+
+The page makes no network request. The verifier (`src/ulysses/service/static/verify/verify-core.js`) is a second implementation in plain JavaScript, written from the Python code and from the specifications of SHA-256/SHA-512 (FIPS 180-4), Ed25519 (RFC 8032) and TOML 1.0. Nothing is vendored. `tests/test_verify_page.py` runs it under Node and requires the same lines, summary and exit status as the Python verifier on:
+
+- every committed `data/verify-*.json`, unpinned, pinned by hash, pinned with a wrong hash, and with right and wrong trusted keys, under both signature engines;
+- about 40 tampered copies of four of them (edited contract text with and without a rewritten hash, an edited boundary table, swapped or malformed signatures, rewritten or dropped looks, wrong actions, wrong serving, Flagsmith state edits, timestamps, malformed sections, a float written where an integer belongs);
+- bundles from the test double of Flagsmith that reach an amendment, an expiry, signed autonomy and three arms.
+
+Two kinds of line are compared on status and name only, because they quote a parser's own error message: a contract that does not parse, and a bundle the verifier could not read.
+
+What the page cannot do is what bundle mode cannot do (see above), plus one more thing: a browser does not read Flagsmith with an admin key, so `--check-flagsmith` has no browser equivalent. In the browser a bundle is `VERIFIED` only when you pin it.
+
+**Badge.** `GET /badge/<contract id>.svg` (the `sha256:` form or the bare 64 hex digits) draws a "bound to the mast" badge with the contract's hash prefix, its owner and the outcome the bundle records, for pasting into a pull request or issue. The page draws the identical SVG (the test compares the bytes) and offers it as a download, with a Markdown snippet. The badge states what the bundle records, not that anyone verified it. For a contract in a committed bundle the service serves it to anyone. For a contract only the service holds, it needs the same read grant as that contract's pages, and otherwise answers 404, so a badge URL does not reveal which contracts exist.
+
 ## Live, against Flagsmith
 
 `scripts/verify_live_run.py` runs one short governed experiment on a self-hosted Flagsmith (synthetic identities with a planted effect, a two-look design far below the service's policy, signed with an override reason that says so). The owner signs the text the card shows, evidence line included. It then runs `ulysses export-bundle`, `ulysses verify <id>` against Flagsmith and `ulysses verify --bundle` on the result.

@@ -895,6 +895,18 @@ def cmd_export_bundle(a) -> None:
     console.print(f"check it anywhere with: ulysses verify --bundle {out}")
 
 
+def cmd_verify_page(a) -> None:
+    from . import verify_page as vp
+
+    bundles = [Path(b) for b in a.bundle] if a.bundle else ([] if a.no_examples else vp.committed_bundles())
+    for b in bundles:
+        if not b.is_file():
+            fail(f"no bundle at {b}")
+    out = vp.write_page(Path(a.out), bundles)
+    console.print(f"[green]wrote[/] {out}: the in-browser verifier with {len(bundles)} bundle(s) to open; "
+                  "it needs no server and makes no request")
+
+
 def cmd_verify(a) -> None:
     from . import verify as vf
     from .flagsmith.gateway import FlagsmithError
@@ -1095,6 +1107,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--check-flagsmith", action="store_true",
                    help="with --bundle: read the hypothesis and final state from Flagsmith now and compare")
     s.set_defaults(fn=cmd_verify)
+    s = sub.add_parser("verify-page", help="write the in-browser verifier as one standalone HTML file")
+    s.add_argument("--out", required=True, help="where to write the HTML file")
+    s.add_argument("--bundle", action="append", metavar="PATH",
+                   help="a bundle to embed as an example (repeatable; default: every committed data/verify-*.json)")
+    s.add_argument("--no-examples", action="store_true", help="embed no bundles: the page only takes a dropped file")
+    s.set_defaults(fn=cmd_verify_page)
     s = sub.add_parser("export-bundle", help="write a self-contained, timestamp-free bundle for `verify --bundle`")
     s.add_argument("experiment", type=int)
     s.add_argument("--environment")
