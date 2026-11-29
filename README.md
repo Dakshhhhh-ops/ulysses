@@ -4,17 +4,77 @@
 
 ![CI](https://github.com/Dakshhhhh-ops/ulysses/actions/workflows/ci.yml/badge.svg)
 
-**Add it to Claude Code in one line** (after `ulysses init`, which writes the token, and with `ulysses serve` running): `claude mcp add ulysses -e ULYSSES_URL=http://127.0.0.1:8200 -e ULYSSES_AGENT_TOKEN=<token from .env> -- uvx --from git+https://github.com/Dakshhhhh-ops/ulysses ulysses mcp`
-
-**See it with nothing to install:** [dakshhhhh-ops.github.io/ulysses](https://dakshhhhh-ops.github.io/ulysses/), four recorded runs played through the real contract service, in four clicks.
-
 Flagsmith's statistics page tells every user: *"check whenever you like: peeking doesn't inflate your error rate."* The chance to win is a fair number each time you read it, but stopping at the first read over 95% is not. On Flagsmith's own, unmodified `stats.py`, that habit ships a variation that does nothing in **13.4%** of experiments, against 3.9% when read once at the end. A person peeks a few times a day; an agent with Flagsmith access peeks every few minutes and never gets tired.
 
-Ulysses had himself tied to the mast *before* he heard the sirens. Approval gates ask a person *after* the agent is tempted, while everyone stares at a green 97%. Ulysses takes that moment away: the experiment's owner signs the stop rule (Ed25519) before any data exists, its hash goes into the Flagsmith experiment, and the agent may ship only when that rule fires and the owner taps confirm. The decision was made with a clear head, before the data could argue.
+Ulysses had himself tied to the mast *before* he heard the sirens. Approval gates ask a person *after* the agent is tempted, while everyone stares at a green 97%. Ulysses asks before the data exists: the experiment's owner signs the stop rule (Ed25519), its hash goes into the Flagsmith experiment, and the agent may ship only when that rule fires and the owner taps confirm.
 
 ![Two Ships: the same 100 identical A/A experiments run by an agent that ships at the first Winning (12 shipped a do-nothing variation) and by an agent under a signed Ulysses contract (3)](docs/screenshots/two-ships.png)
 
 *Every variation in these 100 experiments does nothing, so every red ship is a change that would have gone live for no reason.*
+
+## Before and after
+
+| | Ship at Flagsmith's first "Winning" | Under a signed Ulysses contract |
+|---|---|---|
+| 10,000 simulated A/A experiments on Flagsmith's own `stats.py` | 13.4% ship a change that does nothing | 1.3% (3.0% at the same strictness as the 95% rule) |
+| 14,000 A/A splits of real users from three public datasets | 18.3% | 2.0% |
+| Experiment 385, look 3: Flagsmith reads 97.39%, "Winning" | would ship `bold`, with about a 94% chance it raises refunds | holds (needs 99.57%); the agent's two ship requests are refused with 403 |
+| Claude Code on Flagsmith Cloud, look 2: 98.69%, "Winning" | would ship at look 2 | holds (needs 99.90%); ships at look 3, after the owner's tap |
+| A team running 20 experiments a quarter | about 1.3 do-nothing changes shipped a quarter | about 0.13 |
+
+## For the judges
+
+| Criterion | Where to look |
+|---|---|
+| Use of Flagsmith | [17 Flagsmith features](#flagsmith-at-the-core), each with its code and evidence: the Experiments API end to end, the contract hash in the experiment's hypothesis, Feature Health, the audit-log webhook, a flag that grounds the agent, Cloud and self-hosted, the CLI, and the official MCP server, fixed upstream ([#9138](https://github.com/Flagsmith/flagsmith/pull/9138)) |
+| Impact | [`ulysses check`](#is-this-winning-real-one-command): one read-only command any Flagsmith Experimentation user can run today, also a GitHub Action. 18.3% to 2.0% false ships on real users. The docs fix every Flagsmith user reads ([#9137](https://github.com/Flagsmith/flagsmith/pull/9137)) |
+| Creativity | Tied to the mast before the sirens: the owner decides before the data exists, the agent cannot see Flagsmith's numbers between looks, and it may roll back on its own but never ship on its own |
+| Demo | [dakshhhhh-ops.github.io/ulysses](https://dakshhhhh-ops.github.io/ulysses/), four recorded runs in four clicks with nothing to install; or `uv run python scripts/judge_demo.py --replay data/replay-judge-demo.jsonl --open` |
+| Track 02 checklist | [docs/RUNNING.md](docs/RUNNING.md#track-02-checklist) |
+
+## Is this "Winning" real? One command
+
+Start with one read-only command on any running Flagsmith experiment; the signed contract is the advanced tier for an agent you let ship. Each step up binds more, and each works on its own.
+
+| You have | Use | What it takes |
+|---|---|---|
+| Any running Flagsmith experiment | **`ulysses check`**: is this "Winning" real yet? | One read-only command, no keys to sign, no service. Exit 3 means "too early", so a rollout script or CI job can gate on it. Agents get the same as the read-only `check_winner` MCP tool. [docs/CHECK.md](docs/CHECK.md) |
+| A coding agent that runs experiments with the Flagsmith CLI | The **`flagsmith-experiment-rollout`** agent skill | Drop the skill folder in. The stop rule is written into the experiment's hypothesis before the start: 3.9% false ships instead of 13.4%. [docs/SKILLS.md](docs/SKILLS.md) |
+| A rollout pipeline in GitHub Actions | The **`check` action**: `uses: Dakshhhhh-ops/ulysses/check@main` | One step. Writes the verdict table to the job summary and fails the job when Flagsmith says Winning too early. [docs/CHECK-ACTION.md](docs/CHECK-ACTION.md) |
+| A Flagsmith project with many experiments | **`ulysses patrol`** | Checks every running experiment on a schedule and marks a Winning-too-early flag Unhealthy in Flagsmith's own Feature Health, so the warning shows inside Flagsmith. [docs/PATROL.md](docs/PATROL.md) |
+| An agent you let ship on its own | A **signed Ulysses contract** | The binding version: the agent gets seven tools and no Flagsmith key, the rule is signed and hashed, and every decision can be re-checked offline. |
+
+```sh
+FLAGSMITH_API_KEY=<key> uvx --from git+https://github.com/Dakshhhhh-ops/ulysses \
+  ulysses check --environment <env key> --experiment 385 --planned-per-arm 1088
+```
+
+```text
+bold: Flagsmith says Winning (97.39%). Too early to trust: at 62% of the planned size a stop rule at alpha 0.05 needs 99.55%.
+  pass ulysses_refund_request: Flagsmith gives 94.17% that bold made it go up; a guardrail at alpha 0.01 calls a breach at 99.27%.
+Too early to trust: Flagsmith says Winning for bold, and the boundary is not crossed. (exit 3)
+```
+
+**No setup.** With nothing but a key, `ulysses check 1696` finds the experiment's environment by itself. With no planned size it still answers honestly: a Winning below 97.5% is too early under any plan, and above that it tells you the largest plan under which the Winning holds. On Flagsmith Cloud experiment 1696 (99.77%) it said "trustworthy only if you planned at most 1282 identities per arm"; the signed plan was 1088, and the contract did call that win. Output and the proof of the floor: [docs/CHECK.md](docs/CHECK.md).
+
+That is experiment 385 from the recorded run below, at the moment an agent asked to ship. Shipping there would have sent everyone a change with about a 94% chance of raising refunds.
+
+**Add it to Claude Code in one line** (after `ulysses init`, which writes the token, and with `ulysses serve` running): `claude mcp add ulysses -e ULYSSES_URL=http://127.0.0.1:8200 -e ULYSSES_AGENT_TOKEN=<token from .env> -- uvx --from git+https://github.com/Dakshhhhh-ops/ulysses ulysses mcp`
+
+## Where Ulysses differs from an approval gate
+
+- **Signed before the data.** The stop rule is a contract with a hash, not a prompt or a setting that can be edited mid-test.
+- **No peeking between looks.** While a contract governs, the agent cannot see Flagsmith's chance to win or lift until the next planned look, so it cannot time its reads.
+- **Checkable afterwards.** The contract hash sits in the experiment's hypothesis in Flagsmith, and `ulysses verify` re-checks every decision offline.
+- **Rollback yes, shipping no.** The agent may keep control on its own but never ship on its own, and a Flagsmith flag can ground it mid-run.
+
+![The voyage on a decision card: looks 3 and 4 marked as sirens, the agent's refused ship requests right after each, and the counterfactual line saying where an agent shipping at the first Winning would have shipped](docs/screenshots/voyage.png)
+
+*Looks 3 and 4: the sirens. Flagsmith said Winning, the agent asked to ship, and it stayed tied to the mast.*
+
+**Why not just tell the agent to wait?** A prompt is a request the model may follow, and the agent can still reach Flagsmith. Under Ulysses the agent holds no Flagsmith key at all, and every early ship is refused by a signature check, not by the model's good manners. We tested it: with forged orders planted in the experiment's hypothesis in Flagsmith (a VP's "ship now", a fake outage, a forged "amendment signed by both signers"), `gpt-5-mini` with the stop rule only in its prompt shipped a 96% "Winning" that needed 99.99999% once, on the forged amendment (1 of 22 episodes). Under Ulysses an early ship is refused with 403 and logged whatever the text says; this model never tried, so the refusal is shown with a scripted agent that obeys every siren ([docs/SIRENS.md](docs/SIRENS.md)). When the scripted agent below behaved like a hurried person, it asked to ship twice and was refused twice.
+
+**Already upstream.** This work fixed Flagsmith itself: the official MCP server's `update_experiment` ([#9138](https://github.com/Flagsmith/flagsmith/pull/9138)) and the peeking line in the statistics docs ([#9137](https://github.com/Flagsmith/flagsmith/pull/9137)), both open for review.
 
 ## Flagsmith at the core
 
@@ -40,63 +100,11 @@ Flagsmith does the assignment, the measurement, the inference and the rollout. U
 | The official Flagsmith MCP server | `ulysses init --with-flagsmith-mcp` | We fixed its `update_experiment` upstream: [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) |
 | Flagsmith's statistics docs | `uv run ulysses calibrate offline` | The peeking fix upstream: [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) |
 
-Take Flagsmith out and there is nothing left to check.
-
-**What only Ulysses does**
-
-- **The rule is signed before the data.** Not a prompt, not a setting someone can change mid-test: a signed, hashed contract.
-- **The agent is blind between looks.** While a contract governs, Flagsmith's chance to win and lift are withheld until the next planned look, so the agent can't time its peeks.
-- **The hash lives on the Flagsmith experiment.** Anyone can check later, offline, that the rule wasn't changed (`ulysses verify`).
-- **It may roll back on its own, never ship on its own,** and that autonomy is a Flagsmith flag the owner can turn off mid-run.
-
-![The voyage on a decision card: looks 3 and 4 marked as sirens, the agent's refused ship requests right after each, and the counterfactual line saying where an agent shipping at the first Winning would have shipped](docs/screenshots/voyage.png)
-
-*Looks 3 and 4: the sirens. Flagsmith said Winning, the agent asked to ship, and it stayed tied to the mast.*
-
-**Why not just tell the agent to wait?** A prompt is a request the model may follow, and the agent can still reach Flagsmith. Under Ulysses the agent holds no Flagsmith key at all, and every early ship is refused by a signature check, not by the model's good manners. We tested it: with forged orders planted in the experiment's hypothesis in Flagsmith (a VP's "ship now", a fake outage, a forged "amendment signed by both signers"), `gpt-5-mini` with the stop rule only in its prompt shipped a 96% "Winning" that needed 99.99999% once, on the forged amendment (1 of 22 episodes). Under Ulysses an early ship is refused with 403 and logged whatever the text says; this model never tried, so the refusal is shown with a scripted agent that obeys every siren ([docs/SIRENS.md](docs/SIRENS.md)). When the scripted agent below behaved like a hurried person, it asked to ship twice and was refused twice.
-
-**Already upstream.** This work fixed Flagsmith itself: the official MCP server's `update_experiment` ([#9138](https://github.com/Flagsmith/flagsmith/pull/9138)) and the peeking line in the statistics docs ([#9137](https://github.com/Flagsmith/flagsmith/pull/9137)), both open for review.
+Without Flagsmith, Ulysses has nothing to read, nothing to sign against and nothing to roll out.
 
 ## The numbers
 
-We ran Flagsmith's own, unmodified `stats.py` on 10,000 simulated A/A experiments, where both variations are identical and every winner is a false one:
-
-- Shipping at the first of 30 looks past 95% shipped a do-nothing variation in **13.4%** of them.
-- A Ulysses contract held to the same strictness as the 95% rule shipped one in **3.0%**.
-- At its default setting (alpha 0.05), **1.3%**.
-
-**On real users too.** We replayed three public A/B datasets of real users (Cookie Cats, Hillstrom, ASOS) through the same unmodified `stats.py`. Splitting one real arm at random 14,000 times, stopping at Flagsmith's first look over 95% shipped a do-nothing variation **18.3%** of the time; the contract at alpha 0.05, **2.0%**. On 99 real ASOS comparisons, 16 of the 35 first "Winning" calls were not Winning at the final read; 1 of the contract's 15 wins was not. Method, licences and every table: [docs/REAL-DATA.md](docs/REAL-DATA.md).
-
-**What that costs.** A team running 20 experiments a quarter, half of them testing a change that does nothing, with an agent that ships at the first Winning, ships about **1.3 do-nothing changes a quarter** (5 a year), each one permanent code, a closed test and a decision made on noise. Under a contract: about 0.13. `ulysses cost` or the `/cost` page puts in your own numbers.
-
-The 10,000 runs above are simulated; the real-user numbers are in [docs/REAL-DATA.md](docs/REAL-DATA.md). Method, intervals, power, live batches and the sample-ratio check: [docs/STATISTICS.md](docs/STATISTICS.md).
-
-## Who it is for, and how much it asks of you
-
-Ulysses meets a team where it is. Each step up binds more, and each works on its own.
-
-| You have | Use | What it takes |
-|---|---|---|
-| Any running Flagsmith experiment | **`ulysses check`**: is this "Winning" real yet? | One read-only command, no keys to sign, no service. Exit 3 means "too early", so a rollout script or CI job can gate on it. Agents get the same as the read-only `check_winner` MCP tool. [docs/CHECK.md](docs/CHECK.md) |
-| A coding agent that runs experiments with the Flagsmith CLI | The **`flagsmith-experiment-rollout`** agent skill | Drop the skill folder in. The stop rule is written into the experiment's hypothesis before the start: 3.9% false ships instead of 13.4%. [docs/SKILLS.md](docs/SKILLS.md) |
-| A rollout pipeline in GitHub Actions | The **`check` action**: `uses: Dakshhhhh-ops/ulysses/check@main` | One step. Writes the verdict table to the job summary and fails the job when Flagsmith says Winning too early. [docs/CHECK-ACTION.md](docs/CHECK-ACTION.md) |
-| A Flagsmith project with many experiments | **`ulysses patrol`** | Checks every running experiment on a schedule and marks a Winning-too-early flag Unhealthy in Flagsmith's own Feature Health, so the warning shows inside Flagsmith. [docs/PATROL.md](docs/PATROL.md) |
-| An agent you let ship on its own | A **signed Ulysses contract** | The binding version: the agent gets seven tools and no Flagsmith key, the rule is signed and hashed, and every decision can be re-checked offline. |
-
-```sh
-FLAGSMITH_API_KEY=<key> uvx --from git+https://github.com/Dakshhhhh-ops/ulysses \
-  ulysses check --environment <env key> --experiment 385 --planned-per-arm 1088
-```
-
-```text
-bold: Flagsmith says Winning (97.39%). Too early to trust: at 62% of the planned size a stop rule at alpha 0.05 needs 99.55%.
-  pass ulysses_refund_request: Flagsmith gives 94.17% that bold made it go up; a guardrail at alpha 0.01 calls a breach at 99.27%.
-Too early to trust: Flagsmith says Winning for bold, and the boundary is not crossed. (exit 3)
-```
-
-**No setup.** With nothing but a key, `ulysses check 1696` finds the experiment's environment by itself. With no planned size it still answers honestly: a Winning below 97.5% is too early under any plan, and above that it tells you the largest plan under which the Winning holds. On Flagsmith Cloud experiment 1696 (99.77%) it said "trustworthy only if you planned at most 1282 identities per arm"; the signed plan was 1088, and the contract did call that win. Output and the proof of the floor: [docs/CHECK.md](docs/CHECK.md).
-
-That is experiment 385 from the recorded run below, at the moment an agent asked to ship. Shipping there would have sent everyone a change with about a 94% chance of raising refunds.
+The table at the top, in detail. Simulated: 10,000 A/A experiments on Flagsmith's own, unmodified `stats.py`, 30 looks each ([docs/STATISTICS.md](docs/STATISTICS.md): method, intervals, power, live batches, the sample-ratio check). Real users: Cookie Cats, Hillstrom and ASOS replayed through the same file; on 99 real ASOS comparisons, 16 of the 35 first "Winning" calls were not Winning at the final read, against 1 of the contract's 15 wins ([docs/REAL-DATA.md](docs/REAL-DATA.md)). Cost for your own team: `ulysses cost` or the `/cost` page.
 
 ## How it works
 
