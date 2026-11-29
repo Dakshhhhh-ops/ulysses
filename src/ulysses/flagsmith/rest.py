@@ -123,6 +123,28 @@ class RestFlagsmith:
 
     # ---- Feature Health ------------------------------------------------------
 
+    def _list(self, path: str) -> list[dict]:
+        """A list endpoint, plain or paginated ({"results": [...], "next": url})."""
+        out: list[dict] = []
+        url: str | None = path
+        while url:
+            data = self._request("GET", url)
+            if isinstance(data, list):
+                return out + data
+            out += (data or {}).get("results") or []
+            nxt = (data or {}).get("next")
+            url = nxt.split("/api/v1", 1)[1] if nxt and "/api/v1" in nxt else None
+        return out
+
+    def list_organisations(self) -> list[dict]:
+        return self._list("/organisations/")
+
+    def list_projects(self, organisation: int) -> list[dict]:
+        return self._list(f"/projects/?organisation={int(organisation)}")
+
+    def list_environments(self, project: int) -> list[dict]:
+        return self._list(f"/environments/?project={int(project)}")
+
     def environment_info(self, environment: str) -> fh.EnvironmentInfo:
         return fh.parse_environment(self._request("GET", f"/environments/{environment}/"))
 

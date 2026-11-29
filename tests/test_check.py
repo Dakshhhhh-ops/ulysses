@@ -56,12 +56,16 @@ def test_not_winning():
 
 
 def test_missing_planned_size_refuses_a_verdict():
-    r = _run(_fake())
+    # Above the universal floor (97.5%), with no plan and no baseline: the verdict depends on the plan.
+    r = _run(_fake(chance=0.99))
     a = r.arms[0]
     assert a.verdict == "no_verdict" and a.boundary_chance is None and a.fraction is None
     assert "No verdict" in a.message and r.exit_code == ck.EXIT_NO_VERDICT
+    assert "Trustworthy only if you planned at most" in a.message and a.max_planned_per_arm > 677
     assert any("planned size per arm is unknown" in n for n in r.notes)
-    assert all(g.state == "no_verdict" for g in r.guardrails)
+    # A guardrail reading below its own floor passes under any plan.
+    assert all(g.state == "pass" and "under any plan" in g.message for g in r.guardrails)
+    assert r.headline.startswith("Can't tell yet")
 
 
 def test_planned_size_from_min_lift_uses_controls_baseline():
@@ -74,7 +78,7 @@ def test_planned_size_from_min_lift_uses_controls_baseline():
     assert r.planned_per_arm and r.planned_per_arm > 677 and "horizon helper" in r.planned_from
     assert r.arms[0].verdict == "winning_too_early"
     # No baseline in the payload: say so, no verdict.
-    r2 = _run(_fake(), min_lift=0.5)
+    r2 = _run(_fake(chance=0.99), min_lift=0.5)
     assert r2.planned_per_arm is None and r2.exit_code == ck.EXIT_NO_VERDICT
 
 
@@ -146,7 +150,8 @@ def test_cli_exit_codes_and_text(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Too early to trust" in out and "only a stop rule signed before the data" in out
     assert _cli(monkeypatch, _fake(chance=0.6), ["--planned-per-arm", "1088"]) == 0
-    assert _cli(monkeypatch, _fake(), []) == 5
+    assert _cli(monkeypatch, _fake(chance=0.99), []) == 5
+    assert _cli(monkeypatch, _fake(), []) == 3  # 97.39% is under the 97.5% floor: too early under any plan
 
 
 def test_cli_json(monkeypatch, capsys):
@@ -204,6 +209,175 @@ def test_mcp_check_winner_tool():
 
 def test_mcp_check_winner_without_plan_and_bad_input():
     out = check_winner_result({"bold": 0.97}, {"control": 500, "bold": 500})
+    assert out["exit_code"] == 3 and out["arms"][0]["any_plan"]
+    out = check_winner_result({"bold": 0.99}, {"control": 500, "bold": 500})
     assert out["exit_code"] == 5 and out["arms"][0]["verdict"] == "no_verdict"
     assert check_winner_result({"bold": 0.97}, {"control": 1, "bold": 1}, alpha=2)["ok"] is False
     assert bd.z_to_chance(1.96) > 0.97
+
+
+# ---- no setup: positional id, environment discovery, verdicts with no plan ------------------------------------
+
+
+def test_universal_floor_holds_for_every_look_and_plan():
+    """b_k >= Phi^-1(1 - alpha/2) at every look of every plan: P0(|Z_k| > b_k) <= P0(stop by look k) <= alpha."""
+    from scipy.special import ndtri
+
+    for alpha in (0.05, 0.1):
+        floor = float(ndtri(1 - alpha / 2))
+        assert abs(ck.win_floor(alpha) - floor) < 1e-12
+        for k in (1, 2, 3, 10):
+            for t in (0.1, 0.5, 0.9, 1.0, 1.4):
+                fr, final = ck.posthoc_fractions(t, k)
+                for b in bd.spending_boundaries(fr, alpha, final_spends_all=final):
+                    assert b is None or b >= floor - 1e-7
+    # Bonferroni over 2 treatments: 98.75%; equality is reached at or past the plan with one look.
+    assert abs(bd.z_to_chance(ck.win_floor(0.05, 2)) - 0.9875) < 1e-12
+    assert abs(ck.win_boundary(1.0, 1, 0.05) - ck.win_floor(0.05)) < 1e-6
+
+
+def test_below_the_floor_is_too_early_under_any_plan():
+    r = _run(_fake(chance=0.9739))  # no plan, no baseline
+    a = r.arms[0]
+    assert a.verdict == "winning_too_early" and a.any_plan and r.exit_code == ck.EXIT_TOO_EARLY
+    assert "Too early to trust under any plan" in a.message and "97.50%" in a.message
+    assert r.headline.startswith("Not yet: don't ship bold") and "whatever sample size" in r.headline
+    assert r.floor_chance == pytest.approx(0.975)
+
+
+def test_trustworthy_only_if_planned_at_most_n_is_exact():
+    z = bd.chance_to_z(0.99)
+    n = 677
+    cap = ck.max_planned_per_arm(z, n, 1, 0.05)
+    assert cap and cap > n
+    # Crosses at the cap, not one above it: the same function the verdict uses.
+    assert ck.evaluate({"control": n, "bold": n}, {"bold": 0.99}, planned_per_arm=cap).arms[0].verdict == "trustworthy"
+    assert ck.evaluate({"control": n, "bold": n}, {"bold": 0.99},
+                       planned_per_arm=cap + 1).arms[0].verdict == "winning_too_early"
+    r = ck.evaluate({"control": n, "bold": n}, {"bold": 0.99}, planned_per_arm=None)
+    assert r.arms[0].max_planned_per_arm == cap and f"at most {cap} identities per arm" in r.arms[0].message
+    assert r.exit_code == ck.EXIT_NO_VERDICT
+    assert ck.max_planned_per_arm(bd.chance_to_z(0.97), n, 1, 0.05) is None
+
+
+def test_assumed_default_plan_is_labelled():
+    fs = _fake(chance=0.99)
+    snap = fs.results[1]
+    raw = {"results": {"payload": {"metrics": [
+        {"metric_id": 1, "variants": {"control": {"n": 677, "sum": 68.0, "sum_squares": 68.0}}}]}}}
+    fs.results[1] = ResultsSnapshot(identities=snap.identities, metrics=snap.metrics, raw=raw)
+    r = _run(fs, default_min_lift=ck.DEFAULT_MIN_LIFT)
+    assert r.planned_assumed and r.planned_from.startswith("ASSUMED")
+    a = r.arms[0]
+    assert a.verdict == "winning_too_early" and r.exit_code == ck.EXIT_TOO_EARLY
+    assert "assuming the plan was" in a.message and "only if you planned at most" in a.message
+    assert "assumed size" in r.headline
+    # The library default assumes nothing.
+    assert _run(fs).planned_per_arm is None
+
+
+class _Discover:
+    """A fake Flagsmith with organisations, projects and environments; experiments live in given envs."""
+
+    def __init__(self, fs, homes):
+        self.fs, self.homes = fs, homes
+        self.envs = {1: [{"name": "Dev", "api_key": "env-a"}, {"name": "Prod", "api_key": "env-key"}],
+                     2: [{"name": "Other", "api_key": "env-b"}]}
+
+    def list_organisations(self):
+        return [{"id": 7, "name": "acme"}]
+
+    def list_projects(self, organisation):
+        return [{"id": 1, "name": "shop"}, {"id": 2, "name": "blog"}]
+
+    def list_environments(self, project):
+        return self.envs[project]
+
+    def get_experiment(self, environment, experiment_id):
+        from ulysses.flagsmith.gateway import FlagsmithError
+
+        if environment not in self.homes:
+            raise FlagsmithError("not found", status=404)
+        return self.fs.get_experiment("env-key", experiment_id)
+
+    def get_results(self, environment, experiment_id):
+        return self.fs.get_results("env-key", experiment_id)
+
+
+def _cli_bare(monkeypatch, gw, argv):
+    monkeypatch.setattr(ck, "ReadOnlyFlagsmith", lambda _: gw)
+    monkeypatch.setenv("FLAGSMITH_API_KEY", "k")
+    monkeypatch.delenv("FLAGSMITH_ENVIRONMENT", raising=False)
+    monkeypatch.setattr(cli, "_env", lambda: None)
+    with pytest.raises(SystemExit) as ex:
+        cli.main(["check", *argv])
+    return ex.value.code
+
+
+def test_positional_id_and_one_environment_found(monkeypatch, capsys):
+    gw = _Discover(_fake(), {"env-key"})
+    assert _cli_bare(monkeypatch, gw, ["1"]) == 3
+    out = capsys.readouterr().out
+    assert out.lstrip().startswith("Not yet: don't ship bold")
+    assert "Found experiment 1 in environment 'Prod' (env-key), project 'shop'" in " ".join(out.split())
+    assert _cli_bare(monkeypatch, gw, ["--experiment", "1", "--json"]) == 3
+    assert json.loads(capsys.readouterr().out)["arms"][0]["any_plan"] is True
+
+
+def test_environment_discovery_none_or_several(monkeypatch, capsys):
+    assert _cli_bare(monkeypatch, _Discover(_fake(), set()), ["1"]) == 1
+    c = capsys.readouterr()
+    assert "no environment this key can see holds experiment 1" in " ".join((c.out + c.err).split())
+    assert _cli_bare(monkeypatch, _Discover(_fake(), {"env-a", "env-b"}), ["1"]) == 1
+    c = capsys.readouterr()
+    out = " ".join((c.out + c.err).split())
+    assert "is in 2 environments" in out and "--environment" in out
+    # --environment skips discovery.
+    assert _cli_bare(monkeypatch, _Discover(_fake(), {"env-key"}), ["1", "--environment", "env-key"]) == 3
+
+
+def test_missing_key_says_where_to_get_one(monkeypatch, capsys):
+    for k in ("FLAGSMITH_API_KEY", "FLAGSMITH_ADMIN_KEY", "FLAGSMITH_API_TOKEN", "FLAGSMITH_API_URL"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(cli, "_env", lambda: None)
+    with pytest.raises(SystemExit) as ex:
+        cli.main(["check", "385"])
+    assert ex.value.code == 1
+    c = capsys.readouterr()
+    out = " ".join((c.out + c.err).split())
+    assert "Organisation Settings > API Access" in out and "Create API Key" in out
+
+
+def test_host_scoped_key_like_the_flagsmith_cli(monkeypatch):
+    assert cli._host_key_name("https://flagsmith.corp-internal.io:8000") == \
+        "FLAGSMITH_API_KEY_flagsmith_corp__internal_io_8000"
+    assert cli._host_key_name("http://localhost:8000") == "FLAGSMITH_API_KEY_localhost_8000"
+    monkeypatch.delenv("FLAGSMITH_API_KEY", raising=False)
+    monkeypatch.setenv("FLAGSMITH_API_KEY_localhost_8000", "scoped")
+    assert cli._check_key("http://localhost:8000") == "scoped"
+
+
+def test_rest_discovery_lists_are_get_only():
+    seen = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append((req.method, req.url.path, req.url.query.decode()))
+        p = req.url.path
+        if p.endswith("/organisations/"):
+            return httpx.Response(200, json={"results": [{"id": 3, "name": "o"}], "next": None})
+        if p.endswith("/projects/"):
+            return httpx.Response(200, json=[{"id": 4, "name": "p"}])
+        if p.endswith("/environments/"):
+            return httpx.Response(200, json={"results": [{"name": "e", "api_key": "k1"}, {"name": "f", "api_key": "k2"}]})
+        if "/environments/k2/experiments/9/" in p:
+            return httpx.Response(200, json={"id": 9, "name": "x", "status": "running", "feature": {"id": 2},
+                                             "metrics": []})
+        return httpx.Response(404, json={"detail": "Not found."})
+
+    from ulysses.flagsmith.rest import RestFlagsmith
+
+    fs = RestFlagsmith("http://fs.test", "k", transport=httpx.MockTransport(handler))
+    found, skipped = ck.find_environments(fs, 9)
+    assert [m.environment_key for m in found] == ["k2"] and not skipped
+    assert {m for m, _, _ in seen} == {"GET"}
+    assert ("GET", "/api/v1/projects/", "organisation=3") in seen

@@ -45,7 +45,15 @@ EXIT_OK = 0  # no treatment is Winning too early (every Winning crosses the boun
 EXIT_ERROR = 1  # Flagsmith could not be read, or the arguments are wrong
 EXIT_TOO_EARLY = 3  # Flagsmith says Winning for a treatment, and the boundary is not crossed
 EXIT_GUARDRAIL = 4  # nothing is Winning too early, but a guardrail crosses its breach boundary
-EXIT_NO_VERDICT = 5  # Flagsmith says Winning, but the planned size is unknown, so there is no verdict
+EXIT_NO_VERDICT = 5  # no planned size, and the reading is above the universal floor: it depends on the plan
+
+EXIT_CODES = {
+    "0": "no treatment Winning too early (every Winning crosses the boundary, or nothing is Winning)",
+    "3": "Flagsmith says Winning, boundary not crossed (at this plan, or under any plan)",
+    "4": "a guardrail crosses its breach boundary",
+    "5": "no planned size and none could be assumed, and the reading is above the universal floor: no verdict",
+    "1": "error",
+}
 
 
 def _pct(x: float | None) -> str:
@@ -87,6 +95,71 @@ def guardrail_boundary(t: float, looks: int, alpha: float) -> float | None:
     return bd.one_sided_boundaries(fr, alpha, final_spends_all=final)[-1]
 
 
+# ---- with no planned size ----------------------------------------------------------------------
+#
+# The universal floor. For any group-sequential rule with total two-sided level a (any spending function,
+# any number of looks, any fractions, any planned size), the boundary b_k at every look k satisfies
+#
+#     P0(|Z_k| > b_k) <= P0(the rule stops at some look <= k) <= a,   so   b_k >= Phi^-1(1 - a/2).
+#
+# (The event |Z_k| > b_k is contained in "crossed at look k or before".) Split over m treatments the
+# level is a/m, so no plan of any size accepts a chance to win below 1 - a/(2m): 97.5% for one treatment
+# at alpha 0.05. Equality needs a single look that spends all of a, which is what the check's default
+# convention (K = 1) reaches at or past the planned size. tests/test_check.py checks this against
+# ``boundary.spending_boundaries`` numerically. The guardrail rule is one-sided at g, so its floor is
+# Phi^-1(1 - g) by the same argument.
+
+DEFAULT_MIN_LIFT = 0.10  # the assumed smallest relative lift that matters, when nobody says
+DEFAULT_POWER = 0.8
+
+
+def win_floor(alpha: float, comparisons: int = 1) -> float:
+    """The smallest z any stop rule at two-sided ``alpha`` (split over ``comparisons``) can call a win at."""
+    from scipy.special import ndtri
+
+    return float(ndtri(1 - alpha / max(1, comparisons) / 2))
+
+
+def guardrail_floor(alpha: float, comparisons: int = 1) -> float:
+    from scipy.special import ndtri
+
+    return float(ndtri(1 - alpha / max(1, comparisons)))
+
+
+def max_planned_per_arm(z: float, identities_per_arm: int, looks: int, alpha: float, *,
+                        one_sided: bool = False) -> int | None:
+    """The largest planned size per arm at which this read (``z`` at ``identities_per_arm``) crosses.
+
+    ``alpha`` is the per-comparison level. The boundary falls as the fraction n/N grows, so the read crosses
+    for every plan N up to the value returned and for none above it. None: it crosses under no plan.
+    Exact against :func:`win_boundary` (or :func:`guardrail_boundary`), not an approximation of it.
+    """
+    n = int(identities_per_arm)
+    if n < 1:
+        return None
+    fn = guardrail_boundary if one_sided else win_boundary
+
+    def crosses(planned: int) -> bool:
+        b = fn(n / planned, looks, alpha)
+        return b is not None and z >= b
+
+    if not crosses(n):  # at or past the planned size: the most lenient boundary this convention gives
+        return None
+    lo, hi = n, 2 * n
+    cap = n * 10**9
+    while crosses(hi):
+        lo, hi = hi, hi * 2
+        if hi > cap:
+            return cap
+    while hi - lo > 1:  # crosses(lo), not crosses(hi)
+        mid = (lo + hi) // 2
+        if crosses(mid):
+            lo = mid
+        else:
+            hi = mid
+    return lo
+
+
 @dataclass(frozen=True)
 class ArmVerdict:
     arm: str
@@ -107,6 +180,11 @@ class ArmVerdict:
     verdict: str
     """winning_too_early, trustworthy, not_winning, no_result or no_verdict."""
     message: str
+    max_planned_per_arm: int | None = None
+    """For a Winning arm: the largest planned size per arm under which this read crosses (None: no plan
+    accepts it, or it is not Winning)."""
+    any_plan: bool = False
+    """True when the verdict holds whatever the planned size (the chance is below the universal floor)."""
 
 
 @dataclass(frozen=True)
@@ -120,6 +198,8 @@ class GuardrailReading:
     state: str
     """pass, breach, no_result or no_verdict."""
     message: str
+    max_planned_per_arm: int | None = None
+    """With no planned size: the largest planned size per arm under which this reading is a breach."""
 
 
 @dataclass
@@ -143,6 +223,12 @@ class CheckReport:
     binding: str = ""
     read_only: str = ("Read only: Ulysses sent GET requests to Flagsmith and wrote nothing. "
                       "It did not refresh the results, so the numbers are as of Flagsmith's last computation.")
+    headline: str = ""
+    """One plain sentence for someone who is not a statistician: ship or not, and why."""
+    planned_assumed: bool = False
+    """True when the planned size is Ulysses' stated default assumption, not one the caller gave."""
+    floor_chance: float | None = None
+    """The universal floor: no stop rule of any planned size accepts a chance to win below this."""
 
     @property
     def trustworthy(self) -> list[str]:
@@ -156,9 +242,7 @@ class CheckReport:
         d = asdict(self)
         d["trustworthy"] = self.trustworthy
         d["winning_too_early"] = self.too_early
-        d["exit_codes"] = {"0": "no treatment Winning too early", "3": "Flagsmith says Winning, boundary not crossed",
-                           "4": "a guardrail crosses its breach boundary", "5": "Winning, but no planned size: no verdict",
-                           "1": "error"}
+        d["exit_codes"] = EXIT_CODES
         return d
 
 
@@ -194,12 +278,18 @@ def evaluate(
     experiment: dict[str, Any] | None = None,
     planned_from: str | None = None,
     notes: list[str] | None = None,
+    planned_assumed: bool = False,
 ) -> CheckReport:
     """Check one read. Pure: numbers in, verdicts out.
 
     ``chance_to_win`` maps each treatment key to Flagsmith's chance to win on the primary metric (None while
     Flagsmith shows no result). ``identities`` has every arm, control included. ``guardrails`` maps a guardrail
     name to (its expected direction, {treatment: Flagsmith's chance it got worse}).
+
+    With no ``planned_per_arm`` the check still says what is true for every plan: a Winning below the universal
+    floor (:func:`win_floor`) is too early under any plan (exit 3); above it, the verdict depends on the plan,
+    so it gives the largest planned size under which the read would cross and no verdict (exit 5).
+    ``planned_assumed`` marks ``planned_per_arm`` as an assumption, which the messages and the headline say.
     """
     if not (0 < alpha < 1):
         raise ValueError("alpha must be between 0 and 1")
@@ -212,52 +302,77 @@ def evaluate(
     m = max(1, len(treatments))
     a_c = alpha / m
     g_alpha = GUARDRAIL_ALPHA / m
+    floor_z = win_floor(alpha, m)
+    floor_ch = bd.z_to_chance(floor_z)
+    g_floor_z = guardrail_floor(GUARDRAIL_ALPHA, m)
     nc = int(identities.get(control, 0))
     arms: list[ArmVerdict] = []
     fractions: dict[str, float | None] = {}
+    per_arm_n: dict[str, int] = {}
+    rule = f"a stop rule at alpha {alpha:g}" + (f" over {m} treatments" if m > 1 else "")
+    assumed = (f" (assuming the plan was {planned_per_arm} per arm; the real plan is unknown)"
+               if planned_assumed and planned_per_arm is not None else "")
     for arm in treatments:
         ctw = chance_to_win.get(arm)
         nt = int(identities.get(arm, 0))
         n = min(nc, nt)
+        per_arm_n[arm] = n
         winning = ctw is not None and ctw >= WINNING
         t = None if planned_per_arm is None else n / planned_per_arm
         fractions[arm] = t
         b = None if t is None else win_boundary(t, looks, a_c)
         b_ch = bd.z_to_chance(b)
         crosses = None
+        z = None if ctw is None else bd.chance_to_z(ctw)
+        cap: int | None = None
+        any_plan = False
+        if winning:
+            cap = max_planned_per_arm(z, n, looks, a_c) if z >= floor_z else None
+            any_plan = cap is None
+        lookw = "" if looks == 1 else f", read as look {looks} of {looks},"
+        anyplan_msg = (f"Flagsmith says Winning ({_short(ctw)}). Too early to trust under any plan: no stop rule "
+                       f"at alpha {alpha:g}" + (f" over {m} treatments" if m > 1 else "") + lookw
+                       + (f" calls a win below {_pct(floor_ch)}, whatever size was planned." if looks == 1 else
+                          " calls a win at this reading, whatever size was planned."))
         if ctw is None:
             verdict, msg = "no_result", ("Flagsmith has no result yet (it needs 50 identities per arm, and 5 "
                                          "conversions per arm for a conversion metric).")
         elif t is None:
-            if winning:
-                verdict, msg = "no_verdict", (f"Flagsmith says Winning ({_short(ctw)}). No verdict: the planned size "
-                                              "per arm is unknown, so there is no fraction to set a stop rule at. "
-                                              "Pass --planned-per-arm N, or --min-lift for the smallest lift that "
-                                              "matters.")
+            if winning and any_plan:
+                verdict, msg = "winning_too_early", anyplan_msg
+            elif winning:
+                verdict, msg = "no_verdict", (f"Flagsmith says Winning ({_short(ctw)}). Trustworthy only if you "
+                                              f"planned at most {cap} identities per arm (it has {n}); with a "
+                                              "larger plan it is too early. No verdict: pass --planned-per-arm N, "
+                                              "or --min-lift for the smallest lift that matters.")
             else:
                 verdict, msg = "not_winning", f"Not winning ({_short(ctw)})."
         else:
-            z = bd.chance_to_z(ctw)
             crosses = b is not None and z >= b
             where = f"at {_frac(t)} of the planned size" if t < 1 else "at the planned size (the final look)"
-            rule = f"a stop rule at alpha {alpha:g}" + (f" over {m} treatments" if m > 1 else "")
             if crosses:
                 verdict = "trustworthy"
                 lead = f"Flagsmith says Winning ({_short(ctw)}). " if winning else \
                     f"Flagsmith does not call it Winning ({_short(ctw)}), but "
-                msg = (f"{lead}Trustworthy: crosses the boundary ({where} {rule} needs {_pct(b_ch)})."
-                       if winning else f"{lead}it crosses the boundary ({where} {rule} needs {_pct(b_ch)}).")
+                msg = (f"{lead}Trustworthy: crosses the boundary ({where}{assumed} {rule} needs {_pct(b_ch)})."
+                       if winning else f"{lead}it crosses the boundary ({where}{assumed} {rule} needs {_pct(b_ch)}).")
+                if assumed and cap is not None:
+                    msg += f" That holds for any plan up to {cap} identities per arm."
+            elif winning and any_plan and assumed:
+                verdict, msg = "winning_too_early", anyplan_msg
             elif winning:
                 verdict = "winning_too_early"
                 need = (f"no stop rule at alpha {alpha:g} can call a win at all" if b is None
                         else f"{rule} needs {_pct(b_ch)}")
-                msg = f"Flagsmith says Winning ({_short(ctw)}). Too early to trust: {where} {need}."
+                msg = f"Flagsmith says Winning ({_short(ctw)}). Too early to trust: {where}{assumed} {need}."
+                if assumed and cap is not None:
+                    msg += f" It would be trustworthy only if you planned at most {cap} identities per arm."
             else:
                 verdict = "not_winning"
                 lost = b is not None and z <= -b
                 if lost:
-                    msg = (f"Not winning ({_short(ctw)}): it crosses the loss boundary ({where} {rule} calls a loss "
-                           f"under {_pct(1 - b_ch)}).")
+                    msg = (f"Not winning ({_short(ctw)}): it crosses the loss boundary ({where}{assumed} {rule} "
+                           f"calls a loss under {_pct(1 - b_ch)}).")
                 elif ctw <= LOSING:
                     msg = (f"Not winning: Flagsmith says Losing ({_short(ctw)}), but that is too early to trust "
                            f"either ({where} a loss needs under {_pct(None if b_ch is None else 1 - b_ch)}).")
@@ -267,7 +382,8 @@ def evaluate(
                                identities_control=nc, identities_treatment=nt, identities_per_arm=n,
                                fraction=None if t is None else round(t, 6),
                                boundary_z=None if b is None else round(b, 4), boundary_chance=b_ch, crosses=crosses,
-                               verdict=verdict, message=msg))
+                               verdict=verdict, message=msg, max_planned_per_arm=cap,
+                               any_plan=bool(winning and any_plan and verdict == "winning_too_early")))
 
     rows: list[GuardrailReading] = []
     for name, (direction, worse) in (guardrails or {}).items():
@@ -280,9 +396,19 @@ def evaluate(
                                              f"{name}: Flagsmith has no result yet for {arm}."))
                 continue
             if t is None:
-                rows.append(GuardrailReading(name, arm, direction, cw, None, "no_verdict",
-                                             f"{name}: Flagsmith gives {_short(cw)} that {arm} made it {way}; "
-                                             "no boundary without a planned size."))
+                gz = bd.chance_to_z(cw)
+                g_cap = (max_planned_per_arm(gz, per_arm_n.get(arm, 0), looks, g_alpha, one_sided=True)
+                         if gz >= g_floor_z else None)
+                if g_cap is None:
+                    rows.append(GuardrailReading(name, arm, direction, cw, None, "pass",
+                                                 f"{name}: Flagsmith gives {_short(cw)} that {arm} made it {way}; "
+                                                 f"a guardrail at alpha {GUARDRAIL_ALPHA:g} calls no breach at "
+                                                 "this reading under any plan. No breach."))
+                else:
+                    rows.append(GuardrailReading(name, arm, direction, cw, None, "no_verdict",
+                                                 f"{name}: Flagsmith gives {_short(cw)} that {arm} made it {way}; "
+                                                 f"a breach if you planned at most {g_cap} identities per arm. No "
+                                                 "verdict without a planned size.", max_planned_per_arm=g_cap))
                 continue
             gb = guardrail_boundary(t, looks, g_alpha)
             g_ch = bd.z_to_chance(gb)
@@ -310,21 +436,30 @@ def evaluate(
                 notes.append(f"Sample ratio: not tested below {SRM_MIN_TOTAL} identities in all arms.")
     if planned_per_arm is not None and any(a.identities_per_arm > planned_per_arm for a in arms):
         notes.append("Past the planned size: the read is taken as the final look.")
+    if (planned_per_arm is None or planned_assumed) and any(a.flagsmith_winning for a in arms):
+        notes.append(f"A floor that holds for every plan: no stop rule at alpha {alpha:g}"
+                     + (f" split over {m} treatments" if m > 1 else "") + f" calls a win below {_pct(floor_ch)}, "
+                     "because a rule whose false-win rate is at most alpha can never accept a z that a single "
+                     "final look would reject.")
 
     too_early = [a for a in arms if a.verdict == "winning_too_early"]
     no_verdict = [a for a in arms if a.verdict == "no_verdict"]
+    g_open = [r for r in rows if r.state == "no_verdict"]
     breaches = [r for r in rows if r.state == "breach"]
     good = [a for a in arms if a.verdict == "trustworthy"]
     if too_early:
         code = EXIT_TOO_EARLY
         summary = (f"Too early to trust: Flagsmith says Winning for {', '.join(a.arm for a in too_early)}, "
-                   "and the boundary is not crossed.")
+                   "and the boundary is not crossed" + (" under any plan." if all(a.any_plan for a in too_early)
+                                                        else "."))
     elif breaches:
         code = EXIT_GUARDRAIL
         summary = f"Guardrail breach: {', '.join(sorted({f'{r.name} ({r.arm})' for r in breaches}))}."
-    elif no_verdict:
+    elif no_verdict or g_open:
         code = EXIT_NO_VERDICT
-        summary = "No verdict: Flagsmith says Winning, but the planned size per arm is unknown."
+        summary = ("No verdict: Flagsmith says Winning, but the planned size per arm is unknown." if no_verdict else
+                   "No verdict: a guardrail reading would be a breach under a small enough plan, and the planned "
+                   "size per arm is unknown.")
     else:
         code = EXIT_OK
         summary = (f"Trustworthy: {', '.join(a.arm for a in good)} crosses the boundary." if good
@@ -337,7 +472,48 @@ def evaluate(
         guardrail_alpha=g_alpha, looks=looks, planned_per_arm=planned_per_arm, planned_from=planned_from,
         arms=arms, guardrails=rows, sample_ratio=sample, exit_code=code, summary=summary, notes=notes,
         convention=convention_text(alpha, m, looks), binding=BINDING,
+        headline=headline_text(code, arms, rows, planned_per_arm, planned_assumed,
+                               sample is not None and sample["state"] == "mismatch"),
+        planned_assumed=bool(planned_assumed and planned_per_arm is not None), floor_chance=floor_ch,
     )
+
+
+def headline_text(code: int, arms: list[ArmVerdict], guardrails: list[GuardrailReading], planned: int | None,
+                  assumed: bool, srm_mismatch: bool = False) -> str:
+    """One plain sentence for someone who is not a statistician. It never says more than the verdicts do."""
+    def names(xs) -> str:
+        return ", ".join(xs)
+
+    if code == EXIT_TOO_EARLY:
+        early = [a for a in arms if a.verdict == "winning_too_early"]
+        if all(a.any_plan for a in early):
+            return (f"Not yet: don't ship {names(a.arm for a in early)}. Flagsmith's \"Winning\" is too early to "
+                    "trust, whatever sample size was planned.")
+        size = f"a planned {planned} users per arm" + (" (an assumed size, not yours)" if assumed else "")
+        return (f"Not yet: don't ship {names(a.arm for a in early)}. Flagsmith's \"Winning\" is too early to trust "
+                f"at {size}; keep the experiment running.")
+    if code == EXIT_GUARDRAIL:
+        b = [r for r in guardrails if r.state == "breach"]
+        return (f"Don't ship {names(sorted({r.arm for r in b}))}: it made {names(sorted({r.name for r in b}))} "
+                "worse, past its stop rule.")
+    if code == EXIT_NO_VERDICT:
+        nv = [a for a in arms if a.verdict == "no_verdict"]
+        if nv:
+            caps = names(f"{a.arm}: at most {a.max_planned_per_arm}" for a in nv)
+            return (f"Can't tell yet: the \"Winning\" holds up only if you planned a small enough test ({caps} "
+                    "users per arm). Say how many you planned per arm to get a verdict.")
+        return ("Can't tell yet: a guardrail would be breached if the planned size was small enough. Say how many "
+                "users per arm you planned to get a verdict.")
+    good = [a for a in arms if a.verdict == "trustworthy"]
+    if good:
+        cond = ""
+        if assumed and all(a.max_planned_per_arm for a in good):
+            cond = f", if your plan was at most {min(a.max_planned_per_arm or 0 for a in good)} users per arm"
+        extra = " But the traffic split looks broken: check the assignment first." if srm_mismatch else ""
+        return f"Yes: {names(a.arm for a in good)} is a real win by a pre-set stop rule{cond}.{extra}"
+    if arms and all(a.verdict == "no_result" for a in arms):
+        return "Nothing to decide yet: Flagsmith has no results for this experiment so far."
+    return "Nothing to ship: no treatment is winning yet."
 
 
 # ---- from Flagsmith ------------------------------------------------------------------------
@@ -422,8 +598,14 @@ def check_experiment(
     looks: int = 1,
     alpha: float = 0.05,
     metric: str | None = None,
+    default_min_lift: float | None = None,
 ) -> CheckReport:
-    """Map one Flagsmith read (experiment and results) onto :func:`evaluate`."""
+    """Map one Flagsmith read (experiment and results) onto :func:`evaluate`.
+
+    ``default_min_lift``: when neither ``planned_per_arm`` nor ``min_lift`` is given, size an *assumed* plan from
+    this smallest relative lift (``DEFAULT_MIN_LIFT`` is 10%) and control's baseline, labelled as an assumption
+    everywhere it shows. None (the library default) assumes nothing; the CLI passes ``DEFAULT_MIN_LIFT``.
+    """
     from .core import flagsmith_split
 
     pm = primary_metric(exp, metric)
@@ -431,6 +613,18 @@ def check_experiment(
     m = max(1, len(treatments))
     planned, source, notes = planned_size(exp, snap, planned_per_arm=planned_per_arm, min_lift=min_lift,
                                           power=power, alpha=alpha, metric_id=pm.id, comparisons=m)
+    assumed = False
+    if planned is None and planned_per_arm is None and min_lift is None and default_min_lift:
+        p2, src2, notes2 = planned_size(exp, snap, planned_per_arm=None, min_lift=default_min_lift, power=power,
+                                        alpha=alpha, metric_id=pm.id, comparisons=m)
+        if p2 is not None:
+            planned, assumed = p2, True
+            source = f"ASSUMED (you gave no plan): {src2}"
+            notes = [f"No planned size was given, so Ulysses assumed one: the size that detects a "
+                     f"{default_min_lift:.0%} relative lift with {power:.0%} power. That is an assumption, not "
+                     "your plan. Pass --planned-per-arm N (or --min-lift) to check against the real one."]
+        else:
+            notes = notes + [f"No default plan could be assumed either ({n})" for n in notes2[:1]]
     info = {"id": exp.id, "name": exp.name, "status": exp.status, "flag": exp.flag, "environment": exp.environment}
     if snap is None:
         notes.append("Flagsmith has computed no results for this experiment yet.")
@@ -464,7 +658,7 @@ def check_experiment(
         notes.append(f"The experiment is {exp.status or 'in an unknown state'} in Flagsmith.")
     return evaluate(snap.identities, chances, planned_per_arm=planned, looks=looks, alpha=alpha, lifts=lifts,
                     guardrails=guards, split=flagsmith_split(exp), metric=pm.name, experiment=info,
-                    planned_from=source, notes=notes)
+                    planned_from=source, notes=notes, planned_assumed=assumed)
 
 
 class ReadOnlyFlagsmith:
@@ -478,6 +672,52 @@ class ReadOnlyFlagsmith:
 
     def get_results(self, environment: str, experiment_id: int) -> ResultsSnapshot | None:
         return self._gw.get_results(environment, experiment_id)
+
+
+    def list_organisations(self) -> list[dict]:
+        return self._gw.list_organisations()
+
+    def list_projects(self, organisation: int) -> list[dict]:
+        return self._gw.list_projects(organisation)
+
+    def list_environments(self, project: int) -> list[dict]:
+        return self._gw.list_environments(project)
+
+
+@dataclass(frozen=True)
+class EnvironmentMatch:
+    environment_key: str
+    environment_name: str
+    project: str
+    organisation: str
+
+
+def find_environments(gateway, experiment_id: int) -> tuple[list[EnvironmentMatch], list[str]]:
+    """Walk organisations -> projects -> environments the key can see and return each one holding
+    ``experiment_id`` (GET only; nothing is cached). Also returns notes on environments that could not be read."""
+    from .flagsmith.gateway import FlagsmithError
+
+    ro = ReadOnlyFlagsmith(gateway)
+    found: list[EnvironmentMatch] = []
+    skipped: list[str] = []
+    for org in ro.list_organisations():
+        for proj in ro.list_projects(org["id"]):
+            for env in ro.list_environments(proj["id"]):
+                key = env.get("api_key")
+                if not key:
+                    continue
+                try:
+                    ro.get_experiment(key, experiment_id)
+                except FlagsmithError as exc:
+                    if exc.status == 404:
+                        continue
+                    if exc.status in (401, 403):
+                        skipped.append(f"{env.get('name', key)} ({proj.get('name')}): not readable with this key")
+                        continue
+                    raise
+                found.append(EnvironmentMatch(key, str(env.get("name", "")), str(proj.get("name", "")),
+                                              str(org.get("name", ""))))
+    return found, skipped
 
 
 def check(gateway, environment: str, experiment_id: int, **kw) -> CheckReport:
