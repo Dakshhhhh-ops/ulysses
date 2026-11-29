@@ -157,7 +157,11 @@ def test_a_refusal_found_only_after_expansion_still_refuses_before_that_command(
     "flagsmith --version",
     "flagsmith config --jq '{p: .project.value, e: .environment.value, api: .apiUrl.value}'",
     "E=$(flagsmith config --jq .environment.value)",
-    "flagsmith feature variant add ulysses_skill_cta --value bold --key bold --weight 0",
+    "sh scripts/setup.sh --flag skill_cta --control classic --variant bold --primary-event purchase "
+    "--guardrail-event checkout_error --baseline-rate 0.10 --min-lift 0.40 --prefix skill_",
+    "sh scripts/start.sh 7",
+    "sh scripts/look.sh 7",
+    "bash scripts/complete.sh 7",
     "python3 scripts/stop_rule.py plan --baseline-rate 0.10 --min-lift 0.4",
     "flagsmith api \"$A/results/refresh/\" -X POST          # 202, empty body; 429 = too soon, wait",
     "flagsmith eval ulysses_skill_cta --identity rollout-check-1 --jq '{enabled, value, variant}' 2>&1",

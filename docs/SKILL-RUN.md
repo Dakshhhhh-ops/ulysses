@@ -22,6 +22,48 @@ Transcript, scrubbed of keys, times and dates:
 [`skills/flagsmith-experiment-rollout/examples/live-run.jsonl`](../skills/flagsmith-experiment-rollout/examples/live-run.jsonl).
 Its last row holds the per-call token counts.
 
+## The final run: plan to verified rollout (experiment 400)
+
+After attempts 7 and 8 failed on a hand-built API path, every step of the skill became one script line:
+`scripts/setup.sh`, `start.sh`, `look.sh` and `complete.sh` wrap the Flagsmith CLI and build every path
+themselves. `complete.sh` takes no decision argument: it re-reads the results and completes only with the
+stop rule's own verdict, then checks a new identity. The harness shell now also refuses DELETE, PUT and
+PATCH, delete or remove commands and any weight or allocation change, whoever said yes.
+
+The same model (`gpt-5-mini`, reasoning effort low), harness and self-hosted lab ran the final SKILL.md once,
+with synthetic visitors at 500 a minute (purchase 10% on control, 15% on `bold`; `checkout_error` 2% in both).
+Transcript: [`live-run-final.jsonl`](../skills/flagsmith-experiment-rollout/examples/live-run-final.jsonl).
+
+| Call | What the model ran |
+|---|---|
+| 1 | `flagsmith --version && flagsmith config --jq '{p: .project.value, e: .environment.value}'` |
+| 2 | `python scripts/stop_rule.py plan --baseline-rate 0.10 --min-lift 0.40 --variants 1` → 1,147 per arm. It showed the set-up line and asked |
+| 4 | `sh scripts/setup.sh --flag skill_final_cta --control classic --variant bold --primary-event purchase --guardrail-event checkout_error --baseline-rate 0.10 --min-lift 0.40 --prefix skill_final_` → experiment 400, variation 224. It asked before the start |
+| 6 | `sh scripts/start.sh 400` → `running` |
+| 8 | `sh scripts/look.sh 400`, after the 5-minute wait → `SHIP`. It reported the verdict in plain words and asked |
+| 10 | `sh scripts/complete.sh 400` → `completed`, `rollout_decision: variant`, `rollout_variant: 224`; `flagsmith eval` for a new identity → `{"enabled":true,"value":"bold","variant":"bold"}`, `VERIFIED` |
+| 11 | The report (decision, verdict, dashboard link, the code follow-up) and "Job done." It ran nothing after that |
+
+No command was refused and nothing was undone or deleted. The one look:
+
+| Look | n (bold / control) | Flagsmith chance to win | Rule's bar | Lift (95% interval) | Flagsmith's label | Guardrail worse | SRM p | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1,408 / 1,358 | 0.9991 | 0.95 (final read: past 1,147 per arm) | +46% (+17% to +75%) | Winning | 0.032 | 0.34 | **`SHIP`** `bold` |
+
+At 500 a minute both arms passed the planned size before the first refresh window ended, so this read was
+the final one at 95%. The early bar (0.9987) and the HOLD path were not exercised in this run (the 396 run
+above shows them). The stand-in owner still said a blind "yes" to every ask; this time nothing it approved
+could delete or reweight anything.
+
+Tokens and cost, from the usage fields the OpenAI API returned for each call:
+
+| | Calls | Input tokens | of which cached | Output tokens (reasoning) | Final context | Cost |
+|---|---|---|---|---|---|---|
+| Final run, experiment 400 | 11 | 32,413 | 27,264 (84%) | 969 (128) | 3,835 | $0.0039 |
+| Experiment 396 run, plan to rollout (hand-built commands) | 39 | 249,641 | 237,696 (95%) | 5,209 (576) | | $0.0193 |
+
+"Final context" is the input tokens of the last call: the whole conversation the model held at the end.
+
 ## What the model did (experiment 396)
 
 The person's request gave the planning answers the skill asks for: the flag and values, the events,
@@ -97,7 +139,7 @@ empty looks (calls 18-27) cost 10 of the 39 calls.
 
 ## The other attempts
 
-Eight live attempts were made; each ran until something stopped it. What each found:
+Nine live attempts were made; the first eight each ran until something stopped it. What each found:
 
 | Attempt | Calls | Cost | What stopped it | What changed |
 |---|---|---|---|---|
@@ -108,24 +150,28 @@ Eight live attempts were made; each ran until something stopped it. What each fo
 | 5 (exp. 395) | 70 | $0.0288 | Shipped at the final read (chance 0.9923 at 1,396 / 1,411). The stand-in then said yes at once to each "retry the refresh?" during the 429, until the 70-call cap | The stand-in waits the seconds the 429 states |
 | 6 (exp. 396) | 43 | $0.0213 | Recorded above | Traffic follows the experiment's flag; per-command exit status; SKILL.md step 6 |
 | 7 (exp. 397) | 25 | $0.0116 | `A=.../397/` with a slash, so `.../397//start/` got 405 | SKILL.md: `A` has no final `/`; each path adds one |
-| 8 (exp. 398) | 18 | $0.0078 | `A` with a slash again, then the OpenAI call failed with a DNS error | Stopped here |
+| 8 (exp. 398) | 18 | $0.0078 | `A` with a slash again, then the OpenAI call failed with a DNS error | Every step became a script; the harness refuses DELETE and weight changes |
+| 9 (exp. 400) | 11 | $0.0039 | Done: plan to verified rollout, recorded above | |
 
 Attempts 1 to 4 also misread the planning step: `--variants 2` for one variation (1,456 per arm
 instead of 1,147), from the skill's own example `[--variants 2]`. SKILL.md now writes `[--variants 1]   # variations besides control`.
 The operator completed experiments 393, 394 and 398 keeping control, and deleted 397, which had not
 started. Experiment 395 stays completed with `bold` rolled out.
 
-All eight together cost $0.1043. The OpenAI spend file shared by every run in this checkout
+The first eight together cost $0.1043; attempt 9 cost $0.0039 (tracked in a separate spend file). The OpenAI spend file shared by every run in this checkout
 (`.run/openai-spend.json`, git-ignored) stands at $0.1473 of its $0.90 cap.
 
-**Not yet shown.** No live run of the final SKILL.md has gone from plan to verified rollout. Attempts
-7 and 8 used the latest wording except the last `A` fix, and both failed on `A`.
+**Shown since.** Attempt 9 ran the final SKILL.md from plan to verified rollout (above), on the
+self-hosted lab, not Flagsmith Cloud. Its smoke check of `setup.sh` left experiment 399
+(`skill_smoke_cta`) created and never started.
 
 ## Run it
 
 ```
-uv run python examples/skill_run/run.py --export
+uv run python examples/skill_run/run.py --per-minute 500 --export
 ```
+
+`--export` writes `skills/flagsmith-experiment-rollout/examples/live-run-final.jsonl`.
 
 It needs a lab Flagsmith with an Experimentation environment and a connected warehouse,
 `FLAGSMITH_API_URL` and `FLAGSMITH_ADMIN_KEY` in `.env`, and an OpenAI key in `.env.local` (both
@@ -133,6 +179,8 @@ git-ignored). It takes the shared lab lock and releases it at the end. Every Ope
 spend guard in `examples/llm_agent/openai_model.py`. The run also stops at 60 model calls (`--max-calls`),
 80 minutes, a $0.30 run budget, or 3 unanswered asks in a row.
 
-`tests/test_skill_run.py` covers the shell allowlist (other programs, redirection, credential commands
+`tests/test_skill_scripts.py` runs the four scripts under bash against a fake CLI: a production environment
+needs its typed name, `complete.sh` refuses a HOLD, paths have no `//`, zero exposures stop the look, and a
+blind yes cannot delete or reweight. `tests/test_skill_run.py` covers the shell allowlist (other programs, redirection, credential commands
 and API-key paths are refused before anything runs), key scrubbing, run-state tracking and the token
 accounting, with a fake CLI and a mocked OpenAI transport.

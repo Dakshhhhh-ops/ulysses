@@ -2,9 +2,9 @@
 name: flagsmith-experiment-rollout
 description: Runs a Flagsmith A/B experiment from plan to rollout with the Flagsmith CLI - sizes it, records a stop rule in the experiment before it starts, reads results on Flagsmith's five-minute refresh without peeking, checks guardrails, then completes it and rolls the winner (or control) out to everyone. Use when the user wants to set up, check on, decide or end a Flagsmith experiment, asks "is it winning?", "can we ship the variant?", or mentions chance to win, guardrails or rollout_decision.
 license: MIT
-compatibility: Needs the Flagsmith CLI v2 (`flagsmith`), Python 3.8+ for scripts/stop_rule.py, and a Flagsmith environment with Experimentation and a connected warehouse.
+compatibility: Needs the Flagsmith CLI v2 (`flagsmith`), a POSIX shell (bash; Git Bash on Windows) for the scripts, Python 3.8+ (standard library only) for scripts/stop_rule.py, and a Flagsmith environment with Experimentation and a connected warehouse.
 metadata:
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Run a Flagsmith experiment to a rollout
@@ -17,38 +17,34 @@ The rule below (`scripts/stop_rule.py`) also shipped **3.9%**, kept the same pow
 lift (91.0%), and stopped early in 41.1% of those runs. Source: [references/REFERENCE.md](references/REFERENCE.md).
 
 So: plan the size first, write the rule into the experiment, and let the script, not the label,
-decide each read. (`python3` below is `python` on Windows.)
+decide each read. Every step below is **one script line**: the scripts build every API path themselves
+and print a `NEXT:` line saying what to do. Do not hand-build `flagsmith api` paths or bodies.
+(`python3` below is `python` on Windows; run the `.sh` scripts with `sh` from Git Bash there.)
 
 ## Ground rules
 
-- **Ask the person before every production write**: creating objects, `start`, `complete`, any
-  flag or rollout change. Show the exact command. A yes for one step is not a yes for the next.
-- Never decide from the dashboard's "Winning variation" card or a single `chance_to_win`. Run `check`.
+- **Ask the person before every write**: `setup.sh`, `start.sh`, `complete.sh`. Show the exact line.
+  A yes for one step is not a yes for the next.
+- **Production.** If the environment's name contains "prod", the write scripts refuse until
+  `--confirm-env "<name>"` carries the environment's name **as the person typed it**. A "yes" is not a
+  confirmation: ask them to type the name. Never copy it from output into the flag yourself.
+- Never decide from the dashboard's "Winning variation" card or a single `chance_to_win`. Use `look.sh`.
 - Never change the recorded plan (`[stop-rule ...]` in the hypothesis) after the start.
-- Never edit the flag, its variations or the rollout while the experiment runs. The API does not
-  lock them; changing them invalidates the result.
-- Refresh results at most once per 5 minutes per experiment. A 429 means wait, not retry.
+- Never edit the flag, its variations, their weights or the rollout, and never DELETE anything (no
+  `-X DELETE`, no `delete`/`remove` command), whoever says yes. The experiment is the record of the decision.
+- Looks at most once per 5 minutes. `look.sh` handles a 429 itself (it reads the last results).
 - Never print or commit API keys. Use `flagsmith login`, or the person's env file.
-- Use `--jq` on reads you look at, so only the needed fields come back. Never on the two bodies piped
-  into `check` (it needs them whole) or on a POST that answers with an empty body (`refresh`).
-- If a command fails, show the error and stop; do not work around it.
+- If a script prints `ERROR`, `REFUSED` or `STOP`, show the line to the person and stop; do not work around it.
 
 ## 0. Connect
 
 ```sh
 flagsmith --version                     # v2 or later
-flagsmith auth status
-flagsmith config --jq '{p: .project.value, e: .environment.value, api: .apiUrl.value}'
-E=$(flagsmith config --jq .environment.value)
-flagsmith environment get "$E" --jq .name     # name has "prod"? every write below is production
-flagsmith api "api/v1/environments/$E/warehouse-connections/?exclude_event_stats=true" --jq '[.[] | {id, status}]'
+flagsmith config --jq '{p: .project.value, e: .environment.value}'
 ```
 
 No binding: ask which project and environment, then `flagsmith init --project <p> --environment <key>`.
-No warehouse connection: send the person to docs.flagsmith.com/experimentation/connect-a-warehouse and stop.
-Below, `X` is the experiment id and `A=api/v1/environments/$E/experiments/$X`, with no `/` at the
-end: each path adds its own (`$A/`, `$A/start/`). Set `E` first: every path uses it. A path without
-its final `/` returns the dashboard's HTML, and a `//` returns 405.
+The experiment needs a connected warehouse (docs.flagsmith.com/experimentation/connect-a-warehouse).
 
 ## 1. Plan (before anything exists)
 
@@ -56,103 +52,76 @@ Ask: what changes, the success event, a guardrail event (errors, refunds), contr
 conversion rate, and the smallest relative lift worth shipping. Then:
 
 ```sh
-python3 scripts/stop_rule.py plan --baseline-rate 0.10 --min-lift 0.10 [--variants 1]   # variations besides control
-# {"identities_per_arm": 12786, "tag": "[stop-rule v1 n=12786 early=0.9987 final=0.95 guard=0.95]"}
+python3 scripts/stop_rule.py plan --baseline-rate 0.10 --min-lift 0.40 --variants 1   # variations besides control
+# {"identities_per_arm": 1147, "tag": "[stop-rule v1 n=1147 early=0.9987 final=0.95 guard=0.95]"}
 ```
 
 Tell the person the identities per arm and how long that takes at their traffic. Too long: they
 pick a bigger `--min-lift`, never a smaller sample for the same claim.
 
-## 2. Set up (skip what exists; ask first)
+## 2. Set up (ask first)
+
+One line creates whatever is missing (flag, variation, both metrics, the experiment with the plan
+recorded in its hypothesis, 50/50 split) and reuses what exists:
 
 ```sh
-flagsmith feature create <flag> --value <control value> --enabled
-flagsmith feature variant add <flag> --value <value> --key <key> --weight 0   # every variation needs a key; "control" is reserved
-flagsmith feature get <flag> --jq '{id, variants: [.variants[] | {id, key}]}'
-flagsmith api "api/v1/environments/$E/experiment-metrics/" --jq .id --input - <<'EOF'
-{"name": "purchase", "aggregation": "occurrence", "direction": "up", "definition": {"version": 1, "event": "purchase"}}
-EOF
+sh scripts/setup.sh --flag <flag> --control <control value> --variant <variation value> \
+   --primary-event purchase --guardrail-event checkout_error \
+   --baseline-rate 0.10 --min-lift 0.40 --prefix <prefix> [--confirm-env "<typed name>"]
 ```
 
-Create a guardrail metric the same way (`"direction": "down"` for errors). Then the experiment, with
-the tag at the end of the hypothesis. The primary metric goes **first**; guardrails use
-`not_increase` / `not_decrease`; list every variation in the rollout; control gets the remainder.
-
-```sh
-flagsmith api "api/v1/environments/$E/experiments/" --jq '{id, status}' --input - <<'EOF'
-{"feature": <flag id>, "name": "<name>",
- "hypothesis": "<hypothesis> [stop-rule v1 n=12786 early=0.9987 final=0.95 guard=0.95]",
- "metrics": [{"metric": <primary id>, "expected_direction": "increase"},
-             {"metric": <guardrail id>, "expected_direction": "not_increase"}],
- "experiment_rollout": {"enabled": true, "rollout_percentage": 100,
-   "feature_state_value": {"type": "string", "value": "<control value>"},
-   "multivariate_feature_state_values": [{"multivariate_feature_option": <variant id>, "percentage_allocation": 50}]}}
-EOF
-```
-
-App code (SDK with events on, `getExperimentFlag` where the user sees it, `trackEvent` at success,
-flush before exit): follow docs.flagsmith.com/experimentation/set-up-with-a-coding-agent. Show the
-diff and wait for approval.
+Use the flag name exactly as the person gave it. The last JSON line holds `experiment`, the id every
+later step takes. App code (SDK with events on, `getExperimentFlag` where the user sees it,
+`trackEvent` at success): docs.flagsmith.com/experimentation/set-up-with-a-coding-agent; show the
+diff and wait for approval, unless the person says it is done.
 
 ## 3. Start (ask first)
 
 ```sh
-flagsmith api "$A/start/" -X POST --jq '{status, started_at}'
+sh scripts/start.sh <experiment id> [--confirm-env "<typed name>"]
 ```
 
 ## 4. Look (each time, at most every 5 minutes)
 
 ```sh
-flagsmith api "$A/results/refresh/" -X POST          # 202, empty body; 429 = too soon, wait
-{ flagsmith api "$A/"; flagsmith api "$A/results/"; } | python3 scripts/stop_rule.py check -
+sh scripts/look.sh <experiment id>
 ```
 
-Run these two lines as written: no `--jq` on them, and `$A/` with its slash.
-
-`check` prints one JSON line. Act on `verdict` only:
+It refreshes, waits while Flagsmith computes, and prints one verdict line and one `NEXT:` line. Do
+what `NEXT:` says. Act on `verdict` only:
 
 | verdict | do |
 |---|---|
-| `COMPUTING` / `NO_RESULTS` | GET again in a minute; do not refresh again |
-| `REFRESH_FAILED` | refresh after the window; tell the person if it fails twice |
-| `COLLECTING` | under 50 identities or 5 conversions per arm; wait |
+| `COLLECTING` / `NO_RESULTS` / `COMPUTING` | wait 5 minutes, look again |
 | `HOLD` | keep running. If `docs_label` is `Winning`, say so and say why it is not a decision |
+| `NO_EXPOSURES` | **stop**: nobody was exposed 4+ minutes in. Tell the person to check the flag name, the environment (SDK key) and that exposure events are sent. Do not look again or complete |
 | `STOP_AND_ASK` | sample ratio mismatch: show `n`, ship nothing, ask the person |
 | `SHIP` / `KEEP_CONTROL` | the rule fired: go to 5 |
-| `REFUSED` | no recorded plan, or the plan was changed: show `why` and stop |
+| `REFUSED` / `REFRESH_FAILED` | show `why` and stop |
 
-Between looks, do not wait in a loop: estimate from `n` when the planned size arrives and tell the
-person when to ask again, or schedule the commands above (cron or CI).
+Between looks, end your turn and say when you will look again (or schedule `look.sh` in cron or CI).
+Do not loop.
 
 ## 5. Decide and roll out (ask first)
 
-Show the person the verdict line in plain words: arm, chance, lift and interval, each guardrail's
-`worse`, and what the command does. On a yes, send `complete_body` exactly:
+Tell the person the verdict in plain words: arm, chance, lift and interval, each guardrail's `worse`,
+and that the next line completes the experiment and serves the decision to everyone. On a yes:
 
 ```sh
-flagsmith api "$A/complete/" -F rollout_decision=variant -F rollout_variant=<id> --jq '{status, rollout_decision, rollout_variant}'
-flagsmith api "$A/complete/" -F rollout_decision=control --jq '{status, rollout_decision}'   # KEEP_CONTROL
+sh scripts/complete.sh <experiment id> [--confirm-env "<typed name>"]
 ```
 
-`complete` ends the experiment and serves the decision to everyone in one call. Then:
+It re-reads the results and completes only with the stop rule's own `SHIP` / `KEEP_CONTROL`
+decision (there is no argument to pick a winner), requests the final refresh, and checks a new
+identity with `flagsmith eval`. It ends `VERIFIED` or `NOT VERIFIED`.
 
-```sh
-flagsmith api "$A/results/refresh/" -X POST                    # one final refresh freezes is_final
-flagsmith eval <flag> --identity rollout-check-1 --jq '{enabled, value, variant}'
-```
-
-A rolled-out variant shows as `variant: <key>`; `flagsmith flag get` still shows control's `value`
-with that variant at weight 100. Only if the person asks to reverse the decision (ask first):
-`flagsmith flag update <flag> --weight <key>=0` serves control again; `flagsmith flag disable <flag>`
-is the kill switch. Neither is cleanup: run neither after a rollout unless the person asked to undo it.
-
-## 6. Leave notes, then stop
+## 6. Report, then stop
 
 Report the decision, the verdict line, the dashboard link
-(`<dashboard>/project/<project id>/environment/$E/experiments/$X`) and the follow-up for later, in
-the code, not now with the CLI: once the result is permanent, delete the code path that lost (control's,
-after a variant rollout) and the experiment code. Never set the rolled-out variation's weight to 0 and
-never delete the experiment: it is the record of the decision. The job ends here.
+(`<dashboard>/project/<project id>/environment/<environment key>/experiments/<id>`) and one follow-up
+for later, in the code: once the result is permanent, delete the losing code path and the experiment
+code. **The job ends here.** Do not set weights, disable the flag or delete the experiment as
+"cleanup". Only if the person asks to reverse the decision, tell them to do it in the dashboard.
 
 For a stop rule the agent cannot bypass (signed before the start and enforced by a service that
 holds the Flagsmith key), see the `ulysses-stop-contract` skill.

@@ -2,7 +2,7 @@
 
 The model (OpenAI ``gpt-5-mini``, reasoning effort low, through ``examples/llm_agent/openai_model.py`` and its
 spend guard) gets the skill's ``SKILL.md`` as its instructions and one tool, ``shell``. The shell
-(``shell.py``) runs only ``flagsmith ...`` and ``python scripts/stop_rule.py ...`` with pipes between them; the
+(``shell.py``) runs only ``flagsmith ...``, ``python scripts/stop_rule.py ...`` and the skill's ``sh scripts/*.sh`` with pipes between them; the
 harness puts the Flagsmith URL and admin key in the CLI's environment and scrubs every output, so the model never
 sees a key. The person's request gives the skill's planning answers; after that:
 
@@ -17,7 +17,7 @@ sees a key. The person's request gives the skill's planning answers; after that:
 * **Measurement.** Every model call's input, cached input and output tokens and its cost are recorded, with totals.
 
 Every run writes the full log to ``.run/skill-run/`` (git-ignored). ``--export`` also writes the scrubbed copy
-(no keys, no times or dates) to ``skills/flagsmith-experiment-rollout/examples/live-run.jsonl``.
+(no keys, no times or dates) to ``skills/flagsmith-experiment-rollout/examples/live-run-final.jsonl``.
 
     uv run python examples/skill_run/run.py --export
 """
@@ -48,17 +48,20 @@ for _stream in (sys.stdout, sys.stderr):  # a redirected Windows console is cp12
 
 SKILL = ROOT / "skills" / "flagsmith-experiment-rollout"
 RUN_DIR = ROOT / ".run" / "skill-run"
-EXPORT = SKILL / "examples" / "live-run.jsonl"
+EXPORT = SKILL / "examples" / "live-run-final.jsonl"
 FLAGSMITH_EXE = os.environ.get("SKILL_RUN_FLAGSMITH", str(ROOT.parents[1] / "tools" / "flagsmith-cli" / "flagsmith.exe"))
 LOCK_CANDIDATES = (ROOT.parents[1] / "flagsmith-lab" / "LAB-LOCK", ROOT.parent / "_shared" / "flagsmith-lab" / "LAB-LOCK")
 LOCK_LABEL = "ulysses-skill-run"
+BASH_CANDIDATES = (os.environ.get("SKILL_RUN_BASH", ""), "C:/Program Files/Git/bin/bash.exe",
+                   "C:/Program Files (x86)/Git/bin/bash.exe", "/bin/bash", "/usr/bin/bash")
 
 TOOL = {
     "name": "shell",
     "description": ("Run a command in the person's checkout. Only `flagsmith ...` (Flagsmith CLI v2, already "
-                    "authenticated and bound to their project and environment) and `python scripts/stop_rule.py "
-                    "...` run, with pipes, { a; b; }, ;, &&, NAME=value / NAME=$(...) and here-documents. "
-                    "Variables persist between calls. Anything else is refused."),
+                    "authenticated and bound to their project and environment), `python scripts/stop_rule.py ...` "
+                    "and the skill's `sh scripts/setup.sh|start.sh|look.sh|complete.sh ...` run, with pipes, "
+                    "{ a; b; }, ;, &&, NAME=value / NAME=$(...) and here-documents. Variables persist between calls. "
+                    "DELETE, weight or allocation changes and anything else are refused."),
     "input_schema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]},
 }
 
@@ -131,15 +134,26 @@ def cli_env(api_url: str, admin_key: str, config_path: Path) -> dict[str, str]:
 
 def make_runner(env: dict[str, str], exe: str = FLAGSMITH_EXE, timeout: float = 120):
     script = SKILL / "scripts" / "stop_rule.py"
+    bash = next((b for b in BASH_CANDIDATES if b and Path(b).is_file()), "bash")
+    # the skill's .sh scripts call `flagsmith` and Python by name: put both first on their PATH
+    script_env = {**env, "PATH": os.pathsep.join([str(Path(exe).parent), str(Path(sys.executable).parent),
+                                                  env.get("PATH", "")]),
+                  "PYTHON": Path(sys.executable).as_posix()}
 
     def runner(argv: list[str], stdin: str | None) -> tuple[int, str, str]:
+        child_env = env
         if argv[0] in ("python", "python3", "py"):
             real = [sys.executable, str(script), *argv[2:]]
+        elif argv[0] in ("sh", "bash") or argv[0].endswith(".sh"):
+            path = argv[1] if argv[0] in ("sh", "bash") else argv[0]
+            rest = argv[2:] if argv[0] in ("sh", "bash") else argv[1:]
+            real = [bash, (SKILL / "scripts" / Path(path.replace("\\", "/")).name).as_posix(), *rest]
+            child_env = script_env
         else:
             real = [exe, *argv[1:]]
         try:
             p = subprocess.run(real, input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               env=env, cwd=str(SKILL), timeout=timeout)
+                               env=child_env, cwd=str(SKILL), timeout=timeout)
         except subprocess.TimeoutExpired:
             return 124, "", f"timed out after {timeout:.0f} s\n"
         return p.returncode, p.stdout, p.stderr
@@ -221,6 +235,20 @@ def observe(state: State, runs: list, output: str) -> list[str]:
         m = re.search(r"experiments/(\d+)/", joined)
         if m:
             state.experiment = int(m.group(1))
+        script = next((Path(a.replace("\\", "/")).name for a in argv[:2] if a.endswith(".sh")), None)
+        if script:
+            m = re.search(r'"experiment":\s*(\d+)', out) if script == "setup.sh" else None
+            ids = [a for a in argv if a.isdigit()]
+            if m or ids:
+                state.experiment = int(m.group(1) if m else ids[0])
+            if script == "start.sh" and '"running"' in out and not state.started:
+                state.started = True
+                events.append("start")
+            if script == "complete.sh" and '"completed"' in out and not state.completed:
+                state.completed = True
+                events.append("complete")
+            if script == "complete.sh" and "VERIFIED:" in out and "NOT VERIFIED" not in out:
+                state.verified = True
         if re.search(r"experiments/\d+/start/", joined) and rc == 0 and '"running"' in out and not state.started:
             state.started = True
             events.append("start")
@@ -335,10 +363,12 @@ def run(a) -> int:
     tokens = Tokens()
     state = State()
     shell = Shell(runner, secrets)
+    shell.person_said = ""
     model = OpenAIModel(model=a.openai_model, reasoning_effort="low")
     system = PREFACE + (SKILL / "SKILL.md").read_text(encoding="utf-8")
     request = REQUEST.format(prefix=a.prefix, flag=a.flag, control=a.control_value, variant=a.variant_value, per_minute=a.per_minute)
     messages: list[dict] = [{"role": "user", "content": request}]
+    shell.person_said = request
     log.write({"type": "setup", "model": a.openai_model, "reasoning_effort": "low", "skill": "SKILL.md",
                "system_chars": len(system), "tool": TOOL["name"], "environment": a.environment,
                "traffic": {"synthetic": True, "per_minute": a.per_minute, "purchase_control": a.control_rate,
@@ -428,6 +458,7 @@ def run(a) -> int:
                 log.write({"type": "user", "from": "stand-in owner", "text": reply})
                 say("stand-in owner", reply)
                 messages.append({"role": "user", "content": reply})
+                shell.person_said = reply
                 continue
             wait = 60 if state.last_verdict in ("COMPUTING", "NO_RESULTS") else a.wake_every
             if wait <= 0:
@@ -442,6 +473,7 @@ def run(a) -> int:
             log.write({"type": "user", "from": "stand-in owner" if reply == OWNER_LATER else "harness wake-up",
                        "text": msg})
             messages.append({"role": "user", "content": msg})
+            shell.person_said = msg if reply == OWNER_LATER else ""
     finally:
         if traffic is not None:
             stop_file.write_text("stop", encoding="utf-8")

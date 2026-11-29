@@ -4,7 +4,8 @@
 the Flagsmith CLI: plan, set up, start, look, decide, roll out, verify, leave notes.
 
 - [`flagsmith-experiment-rollout`](../skills/flagsmith-experiment-rollout/SKILL.md) works on any
-  Flagsmith with Experimentation. It needs only the CLI and Python's standard library.
+  Flagsmith with Experimentation. It needs only the CLI, a POSIX shell and Python's standard library:
+  each step is one script line (`setup.sh`, `start.sh`, `look.sh`, `complete.sh`) that builds its own API paths.
 - [`ulysses-stop-contract`](../skills/ulysses-stop-contract/SKILL.md) runs the same job under a
   signed Ulysses contract, for when "the agent promised to follow the rule" is not enough.
 
