@@ -57,7 +57,7 @@ Ulysses had himself tied to the mast *before* he heard the sirens. Approval gate
 | Claude Code on Flagsmith Cloud, look 2: 98.69%, "Winning" | would ship at look 2 | holds (needs 99.90%); ships at look 3, after the owner's tap |
 | A team running 20 experiments a quarter | about 1.3 do-nothing changes shipped a quarter, roughly 16 engineer-days a year | about 0.13, under 2 engineer-days a year |
 
-Assumptions for the last row: half of the variations tested do nothing, and each wrong change costs 3 engineer-days (`ulysses cost`).
+The first two rows need no assumption: of every 100 changes that truly do nothing, about 13 ship at the first "Winning" and about 1 under a contract. The last row assumes half of the variations tested make no real difference, which is conservative: at Microsoft, fewer than a third of ideas tested in controlled experiments moved the metric they were designed to improve ([Kohavi, Bing experimentation](https://blogs.bing.com/search-quality-insights/2013/08/08/large-scale-experimentation-at-bing)). It also assumes 3 engineer-days per wrong change; `ulysses cost` takes your own numbers.
 
 **What the safety costs** (10,000 simulated runs each, [docs/STATISTICS.md](docs/STATISTICS.md)):
 
