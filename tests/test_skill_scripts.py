@@ -132,7 +132,7 @@ FAKE = r'''#!/usr/bin/env bash
 # fake flagsmith: logs argv, answers from $FAKE_DIR
 echo "$*" >> "$FAKE_DIR/calls.log"
 case "$1 $2" in
-  "config --jq") echo '"envkey"'; exit 0 ;;
+  "config --jq") if [ "$3" = .project.value ]; then echo 1; else echo '"envkey"'; fi; exit 0 ;;
   "environment get") if [ "${5:-}" = .id ]; then echo 1; else echo "\"$FAKE_ENV_NAME\""; fi; exit 0 ;;
   "environment list") echo "$FAKE_ENVS"; exit 0 ;;
   "feature get"|"feature update"|"flag get"|"flag update") exec "$PYTHON" "$FAKE_DIR/fake_state.py" "$@" ;;
@@ -140,6 +140,7 @@ esac
 if [ "$1" = api ]; then
   case "$2" in
     api/v1/features/featurestates/\?environment=1\&feature=5) exec "$PYTHON" "$FAKE_DIR/fake_state.py" featurestates ;;
+    api/v1/projects/1/features/5/) exec "$PYTHON" "$FAKE_DIR/fake_state.py" feature_api "$@" ;;
     */results/refresh/) exit 0 ;;
     */results/) cat "$FAKE_DIR/results.json"; exit 0 ;;
     */complete/) "$PYTHON" "$FAKE_DIR/fake_state.py" complete "$@" >/dev/null
@@ -167,8 +168,11 @@ if a[0] == "featurestates": val(st["featurestates"])
 if a[0] == "complete":  # Flagsmith: the variant 100%, its rollout override removed
     for m in env["multivariate_feature_state_values"]: m["percentage_allocation"] = 100.0
     st["featurestates"]["results"] = [r for r in rows if r["feature_segment"] is None]; save(); val({})
-if a[:2] == ["feature", "get"]:
-    f = st["feature"]; val(f if jq is None else f["id"] if jq == ".id" else f["is_archived"])
+if a[0] == "feature_api":  # the Admin API feature body carries is_archived
+    f = st["feature"]; val(f if jq is None else f["is_archived"] if jq == ".is_archived" else None)
+if a[:2] == ["feature", "get"]:  # like the real CLI v2: no is_archived in `feature get`
+    f = {k: v for k, v in st["feature"].items() if k != "is_archived"}
+    val(f if jq is None else f["id"] if jq == ".id" else f.get(jq.lstrip(".")))
 if a[:2] == ["feature", "update"]:
     if "--archive" in a: st["feature"]["is_archived"] = True
     save(); val({})
@@ -387,7 +391,7 @@ def test_rollback_restores_and_verifies(fake):
     assert p.returncode == 0, p.stdout + p.stderr
     out = p.stdout
     assert out.index("weight b (option 10): 100 -> 0") < out.index("wrote: flagsmith flag update")  # diff first
-    assert "flag update skill_cta --weight 10=0" in calls, calls
+    assert "flag update skill_cta --weight 10=0 --yes" in calls, calls
     assert "RESTORED:" in out and "NOT RESTORED" not in out
     assert any(c.startswith("eval skill_cta --identity rollback-check-1") for c in calls)
     assert not any("DELETE" in c or "/complete/" in c for c in calls), calls
@@ -453,7 +457,7 @@ def test_cleanup_archive_reaching_production_needs_its_typed_name(fake):
 def test_cleanup_archives_and_never_deletes(fake):
     p, calls = fake("cleanup.sh", "7", "--archive", "--confirm", "Archive skill_cta", exp=_done_experiment())
     assert p.returncode == 0 and "ARCHIVED: skill_cta is archived (not deleted)" in p.stdout, p.stdout + p.stderr
-    assert _flag_writes(calls) == ["feature update skill_cta --archive"], calls
+    assert _flag_writes(calls) == ["feature update skill_cta --archive --yes"], calls
     assert not any("delete" in c.lower() for c in calls)
     assert json.loads((fake.dir / "state.json").read_text(encoding="utf-8"))["feature"]["is_archived"] is True
 

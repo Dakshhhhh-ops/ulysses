@@ -50,7 +50,8 @@ else
   mapfile -t ARGS < <(printf '%s' "$last" | "$PY" -c 'import json,sys
 for a in json.loads(sys.stdin.read())["args"]: print(a)' | tr -d '\r')
   [ "${#ARGS[@]}" -gt 0 ] || die "the saved state differs in a way the CLI cannot write; show the person the diff"
-  flagsmith flag update "$FLAG" "${ARGS[@]}" >/dev/null
+  # --yes: the CLI asks before every write and refuses without a terminal; the typed "rollback <id>" above is the ask.
+  flagsmith flag update "$FLAG" "${ARGS[@]}" --yes >/dev/null
   echo "wrote: flagsmith flag update $FLAG ${ARGS[*]}"
 fi
 got=$(flagsmith eval "$FLAG" --identity rollback-check-1 --jq '{enabled, value, variant}')

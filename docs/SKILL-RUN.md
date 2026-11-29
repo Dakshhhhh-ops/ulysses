@@ -165,15 +165,48 @@ The first eight together cost $0.1043; attempt 9 cost $0.0039 (tracked in a sepa
 self-hosted lab, not Flagsmith Cloud. Its smoke check of `setup.sh` left experiment 399
 (`skill_smoke_cta`) created and never started.
 
-## After the rollout: rollback and cleanup (fake CLI only)
+## After the rollout: rollback and cleanup, live (experiment 403)
 
-The live runs above end at `VERIFIED`. The two steps after it, `rollback.sh` (put the flag back the
-way it was served before `complete.sh`, from the state `complete.sh` saved) and `cleanup.sh` (code-removal
-checklist, then archive the flag), have been tested only against a fake `flagsmith` in
-`tests/test_skill_scripts.py`, not run by a model on the lab. What they can and cannot restore:
-[SKILLS.md](SKILLS.md#finishing-the-job-rollback-and-cleanup). In the harness the stand-in owner's
-"Yes, go ahead." cannot trigger either write: both need a phrase (`rollback <id>`, `archive <flag>`) that
-must appear in the person's own last message.
+**Scripted, real CLI, real Flagsmith.** No model ran this one. A script ran the skill's scripts in order
+with the official Flagsmith CLI v2 against the same self-hosted lab (environment `ulysses-demo`), with
+synthetic visitors at 500 a minute through the Python SDK (purchase 10% on control, 15% on `bold`;
+`checkout_error` 2% in both). The typed phrases were typed by the operator. Every command and its output,
+scrubbed of keys, paths and times:
+[`live-rollback-cleanup.jsonl`](../skills/flagsmith-experiment-rollout/examples/live-rollback-cleanup.jsonl).
+
+| Step | Command | What Flagsmith returned |
+|---|---|---|
+| set up | `setup.sh --flag skill_rbk_cta ... --prefix skill_rbk_` | flag 224, variation `bold` 225, experiment 403 |
+| look 1 | `look.sh 403` | n 869 / 880, chance 0.9648, Flagsmith label Winning, **`HOLD`** (under the early bar 0.9987) |
+| look 2 | `look.sh 403`, 5 minutes later | n 2,086 / 2,046, chance 0.9996, lift +41% (+17% to +64%), guardrail worse 0.37, SRM p 0.53, **`SHIP`** `bold` |
+| complete | `complete.sh 403` | snapshot saved to `.flagsmith-rollout/403-before.json` (default on, `classic`, `bold` at 0%, 1 segment override); `completed`, `rollout_variant` 225; `VERIFIED`. A second new identity: `{"enabled":true,"value":"bold","variant":"bold"}` |
+| rollback preview | `rollback.sh 403` | diff: enabled same, value same, `weight bold (option 225): 100 -> 0`; `not restored: segment override 405` (the experiment's split); `PREVIEW: nothing was written` |
+| refusal | `rollback.sh 403 --confirm yes` | `REFUSED`, nothing written |
+| rollback | `rollback.sh 403 --confirm "rollback 403"` | `wrote: flagsmith flag update skill_rbk_cta --weight 225=0`; **`RESTORED: flag skill_rbk_cta in ulysses-demo serves what it served before the rollout (enabled true, variant none (control)).`** |
+| re-read | featurestates GET, `flagsmith eval` for another new identity | environment default `bold` at 0%, no segment override; `{"enabled":true,"value":"classic","variant":"control"}`; experiment 403 still `completed`, `rollout_decision: variant` |
+| checklist | `cleanup.sh 403` | keep `bold`, remove `control`, the four code-removal steps; nothing written |
+| refusal | `cleanup.sh 403 --archive --confirm yes` | `REFUSED`, nothing archived |
+| archive | `cleanup.sh 403 --archive --confirm "archive skill_rbk_cta"` | **`ARCHIVED: skill_rbk_cta is archived (not deleted).`** Admin API: `{"id":224,"is_archived":true}`; still listed under `?is_archived=true`; experiment 403 still there. A rerun prints `already archived; nothing written` |
+
+Restored: the environment default's on/off, value and variation weights. Not restored, by design: the
+experiment stays completed with its decision, and its 50/50 segment override (405), which `complete`
+removed, is not recreated, so everyone gets control. The checklist's code change was not made: the
+synthetic visitors are the only code reading this flag.
+
+Two script bugs that only the live CLI showed, fixed in this run (the transcript keeps the failure):
+
+- **`flag update` / `feature update` need `--yes`.** The first confirmed rollback exited 2 with nothing
+  written: CLI v2 asks before every write and refuses without a terminal. Both scripts now pass `--yes` on
+  their one write, after the person's typed phrase is checked.
+- **`feature get` has no `is_archived`.** It returns `id, name, type, default_value, enabled, variants`, so
+  `--jq .is_archived` printed `null` and the archive could never have reported `ARCHIVED`. `cleanup.sh` now
+  reads it from `GET api/v1/projects/<project>/features/<id>/`.
+
+The third open point held: `flagsmith api` accepts a query string in the path
+(`api/v1/features/featurestates/?environment=<id>&feature=<id>` returned only this flag's two states), and
+`flag update --weight <id>=<pct>` writes by option id. In the model harness the stand-in owner's
+"Yes, go ahead." still cannot trigger either write: both need a phrase (`rollback <id>`, `archive <flag>`)
+that must appear in the person's own last message.
 
 ## Run it
 

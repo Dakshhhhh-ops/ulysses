@@ -68,7 +68,10 @@ precision for something an agent can apply with no dependencies.
 
 ## Finishing the job: rollback and cleanup
 
-Tested against a fake CLI only (`tests/test_skill_scripts.py`); not yet run on a live Flagsmith.
+Run live once on the self-hosted lab (scripted, real CLI, real Flagsmith; experiment 403): `RESTORED` and
+`ARCHIVED`, with the outputs in [SKILL-RUN.md](SKILL-RUN.md#after-the-rollout-rollback-and-cleanup-live-experiment-403).
+That run found and fixed two bugs the fake CLI hid (writes need `--yes`; `feature get` has no `is_archived`).
+The fake-CLI tests (`tests/test_skill_scripts.py`) cover the refusals and gates.
 
 - **Snapshot.** Before `complete.sh` writes, it saves the flag's feature states in the environment
   (`GET api/v1/features/featurestates/?environment=<id>&feature=<id>`: the environment default and its
@@ -76,7 +79,7 @@ Tested against a fake CLI only (`tests/test_skill_scripts.py`); not yet run on a
   (git-ignored). If that read fails, nothing is completed.
 - **`rollback.sh <id>`** prints the diff (now -> before) and writes nothing. With `--confirm "rollback <id>"`
   typed by the person (and `--confirm-env` in production) it runs one `flagsmith flag update` for what
-  differs, then checks the state again and a new identity with `flagsmith eval`: `RESTORED` or
+  differs (with `--yes`: the CLI refuses a write without a terminal, and the typed phrase is the ask), then checks the state again and a new identity with `flagsmith eval`: `RESTORED` or
   `NOT RESTORED`. It restores the environment default: on/off, value and variation weights. It does not
   restore the experiment: a completed experiment stays completed, and the experiment's own rollout
   override (the split), which `complete` removes, is not recreated, so everyone is served the old
@@ -85,7 +88,8 @@ Tested against a fake CLI only (`tests/test_skill_scripts.py`); not yet run on a
 - **`cleanup.sh <id>`** refuses until the experiment is completed with a decision, then prints the
   code-removal checklist (`git grep` the flag key, keep the kept arm, delete the rest and the flag read).
   The agent does that in the code with its editor and shows the diff. `--archive --confirm "archive <flag>"`
-  then runs `flagsmith feature update <flag> --archive` (archive, never delete) and checks `is_archived`.
+  then runs `flagsmith feature update <flag> --archive --yes` (archive, never delete) and checks `is_archived`
+  in the Admin API's feature body (`flagsmith feature get` does not return it).
   The flag is project-wide, so any production environment in the project needs its typed name.
 - The harness filter runs both scripts, checks `--confirm` against the person's last message like
   `--confirm-env`, refuses `cleanup.sh --archive` without `--confirm`, and refuses `--archive`,

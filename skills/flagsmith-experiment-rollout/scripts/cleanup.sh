@@ -52,11 +52,18 @@ if [ -n "$PRODS" ] && ! printf '%s\n' "$PRODS" | grep -qxF -- "$CONFIRM_ENV"; th
        "--confirm-env \"<the name they typed>\". A yes is not a confirmation."
   exit 3
 fi
-if [ "$(unquote "$(flagsmith feature get "$FLAG" --jq .is_archived)")" = true ]; then
+# `flagsmith feature get` does not return is_archived (its keys: id, name, type, default_value, enabled, variants),
+# so read it from the Admin API's feature body: api/v1/projects/<project>/features/<id>/ (GET only).
+FID=$(unquote "$(flagsmith feature get "$FLAG" --jq .id)")
+P=$(unquote "$(flagsmith config --jq .project.value)")
+[[ $FID =~ ^[0-9]+$ && $P =~ ^[0-9]+$ ]] || die "could not read the flag's or the project's id"
+archived() { unquote "$(flagsmith api "$(api_v1_path projects "$P" features "$FID")" --jq .is_archived)"; }
+if [ "$(archived)" = true ]; then
   echo "ARCHIVED: $FLAG was already archived; nothing written"; exit 0
 fi
-flagsmith feature update "$FLAG" --archive >/dev/null
-if [ "$(unquote "$(flagsmith feature get "$FLAG" --jq .is_archived)")" = true ]; then
+# --yes: the CLI asks before every write and refuses without a terminal; the typed "archive <flag>" above is the ask.
+flagsmith feature update "$FLAG" --archive --yes >/dev/null
+if [ "$(archived)" = true ]; then
   echo "ARCHIVED: $FLAG is archived (not deleted). Experiment $X and the flag's history stay in Flagsmith."
   echo "NEXT: report to the person. The job is done. If they ever want it back, they unarchive it in the dashboard."
 else
