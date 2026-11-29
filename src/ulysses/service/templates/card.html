@@ -70,6 +70,7 @@
       {%- elif not dec.fires %}<span hidden data-poll="/card/{{ ident }}"></span>{% endif %}
     </div>
   </div>
+  <figure class="mast-hero" data-mast role="img" hidden><div class="mast-stage"></div><figcaption class="mast-cap" aria-hidden="true"></figcaption></figure>
   <p class="verdict-sentence">
   {%- if err -%}
     The service could not read Flagsmith's results for this refresh. It retries at the next scheduled look; run <code>ulysses look {{ d.contract.hash | short }}</code> to retry now.
