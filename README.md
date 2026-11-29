@@ -96,7 +96,7 @@ Flagsmith does the assignment, the measurement, the inference and the rollout. U
 | `api/experimentation/stats.py`, unmodified, pinned by SHA-256 | `src/ulysses/calibrate/flagsmith_source.py` | The 13.4% / 3.0% / 1.3% in `data/offline.json` |
 | Self-hosted Flagsmith 2.295.2, stock image pinned by digest | `docker-compose.yml` | CI and every self-hosted run |
 | Flagsmith Cloud | `scripts/judge_demo.py --flagsmith https://api.flagsmith.com` | Experiments 1696 and 1697, `data/replay-cloud.jsonl`, [docs/CLOUD.md](docs/CLOUD.md) |
-| Flagsmith CLI v2 | `skills/flagsmith-experiment-rollout/` | A model ran it end to end: `skills/flagsmith-experiment-rollout/examples/live-run.jsonl` |
+| Flagsmith CLI v2 | `skills/flagsmith-experiment-rollout/` | A model ran it from plan to verified rollout: `skills/flagsmith-experiment-rollout/examples/live-run-final.jsonl` |
 | The official Flagsmith MCP server | `ulysses init --with-flagsmith-mcp` | We fixed its `update_experiment` upstream: [#9138](https://github.com/Flagsmith/flagsmith/pull/9138) |
 | Flagsmith's statistics docs | `uv run ulysses calibrate offline` | The peeking fix upstream: [#9137](https://github.com/Flagsmith/flagsmith/pull/9137) |
 
@@ -204,11 +204,15 @@ The agent's autonomy also lives in Flagsmith: the flag `ulysses_agent_autonomy` 
 
 The full demo has also run on Flagsmith Cloud (free plan, an existing organisation, no Docker and no sign-up): `uv run python scripts/judge_demo.py --flagsmith https://api.flagsmith.com --org-key-env FLAGSMITH_CLOUD_ADMIN_KEY --organisation <id>`. On the real-effect experiment (1696) Cloud read "Winning" at 98.67% while the contract needed 99.95%, and the agent's ship was refused; at the next look the contract fired at 99.77% against 99.52% and `bold` shipped after the owner's tap. The A/A experiment (1697) held to its horizon and kept control. `data/replay-cloud.jsonl` replays 10 of 10 decisions, both bundles verify against Cloud, and [docs/CLOUD.md](docs/CLOUD.md) lists what was not exercised there, chiefly the audit-log webhook, which needs a public URL.
 
-## Agent skills (Track 04)
+## Agent skill (Track 04)
 
-`skills/` has two [Agent Skills](https://agentskills.io/specification): [`flagsmith-experiment-rollout`](skills/flagsmith-experiment-rollout/SKILL.md) runs a whole Flagsmith experiment with the Flagsmith CLI and a pre-written stop rule, and [`ulysses-stop-contract`](skills/ulysses-stop-contract/SKILL.md) does the same with the rule enforced by Ulysses. Design notes and install: [docs/SKILLS.md](docs/SKILLS.md).
+We enter one skill: [`flagsmith-experiment-rollout`](skills/flagsmith-experiment-rollout/SKILL.md). It runs a whole Flagsmith experiment with the official Flagsmith CLI and a stop rule written into the hypothesis before the start, and it needs neither Ulysses nor anything beyond the Python standard library. Each step is one script line (`setup.sh`, `start.sh`, `look.sh`, `complete.sh`), so the model never builds an API path by hand.
 
-**A model runs the skill.** `examples/skill_run/run.py` hands `gpt-5-mini` the `flagsmith-experiment-rollout` SKILL.md and one shell that runs only the Flagsmith CLI and the skill's stop rule. On self-hosted Flagsmith, with synthetic visitors and a harness standing in for the owner, it planned experiment 396, wrote the stop rule into the hypothesis and started it. It held at Flagsmith's "Winning" 99.76%, shipped when the rule fired at 99.88%, and checked what an identity is served: 39 calls, 249,641 input tokens (95% cached), 5,209 output, $0.019. It then reversed its own rollout after a blind yes from the stand-in owner, and the skill was changed because of it. Every look and every failed attempt: [docs/SKILL-RUN.md](docs/SKILL-RUN.md).
+**The moment that matters.** At look 8 of experiment 396 Flagsmith said "Winning" at 99.76%, and the model held: "99.76% (just under early bar 99.87%)". The rule fired later and `bold` shipped.
+
+**Safe around production.** In an earlier run the model deleted an experiment after a stand-in owner's blind "yes". Now a blind yes can't delete an experiment or change variant weights (tested), a write to an environment named production needs its name typed, and the skill stops when nobody is exposed.
+
+**A clean run.** `gpt-5-mini` ran the final skill from plan to verified rollout on self-hosted Flagsmith (experiment 400): 11 calls, 32,413 input tokens (84% cached), 969 output, final context 3,835, $0.0039, measured from the API's own usage fields, not estimated. A new identity was then served `bold`. Every attempt and the full token table: [docs/SKILL-RUN.md](docs/SKILL-RUN.md). A companion skill, [`ulysses-stop-contract`](skills/ulysses-stop-contract/SKILL.md), does the same job with the rule enforced by Ulysses.
 
 ## More
 
