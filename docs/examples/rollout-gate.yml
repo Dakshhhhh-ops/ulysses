@@ -1,0 +1,66 @@
+# A rollout gate: read the experiment, and roll out only if a Winning treatment crosses the boundary.
+# Copy to .github/workflows/rollout-gate.yml in your own repository and set:
+#   secrets.FLAGSMITH_API_KEY      an organisation API key that can read experiments (it is never written with)
+#   vars.FLAGSMITH_ENVIRONMENT     the environment key
+#   vars.ULYSSES_EXPERIMENT        the experiment id
+#   vars.ULYSSES_PLANNED_PER_ARM   the identities per arm you planned before the experiment started
+# Docs: docs/CHECK-ACTION.md in Dakshhhhh-ops/ulysses.
+name: Rollout gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      looks:
+        description: "How many reads of these results anyone could have acted on, this one included"
+        required: false
+        default: "1"
+  # A scheduled gate reads the results again and again. Each read is a look: count them (see `looks` below).
+  schedule:
+    - cron: "17 */6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rollout-gate
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      verdict: ${{ steps.check.outputs.verdict }}
+      trustworthy: ${{ steps.check.outputs.trustworthy-treatments }}
+    steps:
+      - name: Can we trust Flagsmith's Winning?
+        id: check
+        uses: Dakshhhhh-ops/ulysses/check@main  # pin to a commit SHA for a gate you rely on
+        env:
+          FLAGSMITH_API_KEY: ${{ secrets.FLAGSMITH_API_KEY }}
+        with:
+          flagsmith-url: https://api.flagsmith.com
+          environment: ${{ vars.FLAGSMITH_ENVIRONMENT }}
+          experiment: ${{ vars.ULYSSES_EXPERIMENT }}
+          planned-per-arm: ${{ vars.ULYSSES_PLANNED_PER_ARM }}
+          # Every scheduled run is another look. github.run_number counts this workflow's runs, which is an
+          # upper bound when the experiment started before the workflow did; more looks only raise the bar.
+          looks: ${{ github.event_name == 'schedule' && github.run_number || inputs.looks || '1' }}
+          # A gate should fail unless something is trustworthy, not only when something is too early.
+          fail-on: too-early,guardrail,no-verdict,not-trustworthy
+
+  rollout:
+    needs: gate
+    # Runs only when the gate passed and named at least one trustworthy treatment.
+    if: needs.gate.outputs.verdict == 'trustworthy' && needs.gate.outputs.trustworthy != ''
+    runs-on: ubuntu-latest
+    environment: production  # add required reviewers to this environment for a human sign-off
+    steps:
+      - name: Roll out (PLACEHOLDER, replace with your own rollout)
+        env:
+          TREATMENTS: ${{ needs.gate.outputs.trustworthy }}
+        run: |
+          echo "The check says these treatments are trustworthy: $TREATMENTS"
+          echo "PLACEHOLDER: nothing is rolled out. Put your rollout here, for example a call to the"
+          echo "Flagsmith Admin API that serves the treatment to 100%, with a key scoped for writing."
+          echo "Keep that write key out of the gate job above: the check never needs to write."

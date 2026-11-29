@@ -1,0 +1,102 @@
+name: "Ulysses check: is Flagsmith's Winning trustworthy yet?"
+description: >-
+  Read one Flagsmith experiment's latest results (GET only) and gate a rollout on whether each Winning
+  treatment crosses the stop boundary a default Ulysses contract would need at the experiment's size.
+  Writes a job summary, sets outputs and fails the step per fail-on. Needs FLAGSMITH_API_KEY in env.
+author: "Dakshhhhh-ops"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  flagsmith-url:
+    description: "Flagsmith API base URL."
+    required: false
+    default: "https://api.flagsmith.com"
+  environment:
+    description: "Flagsmith environment key the experiment lives in."
+    required: true
+  experiment:
+    description: "Flagsmith experiment id."
+    required: true
+  planned-per-arm:
+    description: "Identities per arm the experiment was meant to reach. Give this or min-lift."
+    required: false
+    default: ""
+  min-lift:
+    description: "Instead of planned-per-arm: the smallest relative lift that matters (e.g. 0.1)."
+    required: false
+    default: ""
+  looks:
+    description: "How many times the results have been read and could have been acted on, this read included. A scheduled gate should count its runs."
+    required: false
+    default: "1"
+  alpha:
+    description: "Two-sided level of the stop rule."
+    required: false
+    default: "0.05"
+  metric:
+    description: "Primary metric name. Default: the first goal metric attached."
+    required: false
+    default: ""
+  auth-scheme:
+    description: "Api-Key for an organisation API key, Token for a user token."
+    required: false
+    default: "Api-Key"
+  fail-on:
+    description: >-
+      Comma-separated verdicts that fail the step: too-early, guardrail, no-verdict, not-trustworthy
+      (no treatment crosses the boundary), or none. An error (exit 1) always fails.
+    required: false
+    default: "too-early,guardrail,no-verdict"
+  ulysses-source:
+    description: "Override where uvx installs Ulysses from (a uvx --from spec). Default: this action's own repository and ref."
+    required: false
+    default: ""
+  python-version:
+    description: "Python for uvx (Ulysses needs 3.12 or later)."
+    required: false
+    default: "3.12"
+
+outputs:
+  verdict:
+    description: "too-early, guardrail, no-verdict, trustworthy, nothing-winning or error."
+    value: ${{ steps.check.outputs.verdict }}
+  exit-code:
+    description: "The exit code of ulysses check: 0, 3, 4, 5, or 1 on error."
+    value: ${{ steps.check.outputs.exit-code }}
+  trustworthy-treatments:
+    description: "Comma-separated treatments whose Winning crosses the boundary (empty if none)."
+    value: ${{ steps.check.outputs.trustworthy-treatments }}
+  too-early-treatments:
+    description: "Comma-separated treatments Flagsmith calls Winning that do not cross the boundary."
+    value: ${{ steps.check.outputs.too-early-treatments }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Run ulysses check
+      id: check
+      shell: bash
+      env:
+        ACTION_REPOSITORY: ${{ github.action_repository }}
+        ACTION_REF: ${{ github.action_ref }}
+        ACTION_PATH: ${{ github.action_path }}
+        IN_SOURCE: ${{ inputs.ulysses-source }}
+        IN_URL: ${{ inputs.flagsmith-url }}
+        IN_ENVIRONMENT: ${{ inputs.environment }}
+        IN_EXPERIMENT: ${{ inputs.experiment }}
+        IN_PLANNED: ${{ inputs.planned-per-arm }}
+        IN_MIN_LIFT: ${{ inputs.min-lift }}
+        IN_LOOKS: ${{ inputs.looks }}
+        IN_ALPHA: ${{ inputs.alpha }}
+        IN_METRIC: ${{ inputs.metric }}
+        IN_AUTH: ${{ inputs.auth-scheme }}
+        IN_FAIL_ON: ${{ inputs.fail-on }}
+        COLUMNS: "200"
+      run: bash "$ACTION_PATH/run.sh"
